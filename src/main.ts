@@ -23,15 +23,13 @@ async function bootstrap() {
     }),
   );
 
-  // CORS configuration
-  app.enableCors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:3000',
-    credentials: true,
-  });
-
   // Global prefix for all routes
   app.setGlobalPrefix('api');
-
+  // Enable CORS
+  app.enableCors({
+    origin: '*',
+    allowedHeaders: 'Content-Type, Authorization, TracerId',
+  });
   // Swagger documentation setup
   const config = new DocumentBuilder()
     .setTitle('Medical Care API')
