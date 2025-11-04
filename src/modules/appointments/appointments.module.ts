@@ -1,0 +1,17 @@
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { AppointmentsService } from './appointments.service';
+import { AppointmentsController } from './appointments.controller';
+import { Appointment, AppointmentSchema } from './schemas/appointment.schema';
+import { AuthModule } from '../auth/auth.module';
+import { AppointmentsRepository } from './repositories/appointments.repository';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([{ name: Appointment.name, schema: AppointmentSchema }]),
+    AuthModule, // Import AuthModule để cung cấp JwtService
+  ],
+  controllers: [AppointmentsController],
+  providers: [AppointmentsService, AppointmentsRepository],
+})
+export class AppointmentsModule {}
