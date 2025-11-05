@@ -1,81 +1,68 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
+import { ApiProperty } from '@nestjs/swagger';
+
+export type DoctorDocument = Doctor & Document;
 
 @Schema({ 
   timestamps: true,
-  collection: 'doctors'
+  collection: 'doctors',
+  versionKey: false,
 })
-export class Doctor extends Document {
+export class Doctor {
+  @ApiProperty({
+    description: 'Tên bác sĩ',
+    example: 'BS. Nguyễn Văn A',
+  })
   @Prop({ required: true, trim: true, maxlength: 100 })
   name: string;
 
+  @ApiProperty({
+    description: 'ID chuyên khoa',
+    example: '507f1f77bcf86cd799439011',
+  })
   @Prop({ type: Types.ObjectId, ref: 'Specialist', required: true })
   specialtyId: Types.ObjectId;
 
+  @ApiProperty({
+    description: 'Học hàm',
+    example: 'Tiến sĩ',
+  })
   @Prop({ 
     required: true, 
     enum: ['Giáo sư', 'Phó Giáo sư', 'Tiến sĩ', 'Thạc sĩ', 'Bác sĩ', 'Bác sĩ Chuyên khoa I', 'Bác sĩ Chuyên khoa II'] 
   })
-  academicTitle: string; // Học hàm
+  academicTitle: string;
 
+  @ApiProperty({
+    description: 'Học vị',
+    example: 'Tiến sĩ Y khoa',
+  })
   @Prop({ 
     required: true,
     enum: ['Tiến sĩ Y khoa', 'Thạc sĩ Y khoa', 'Bác sĩ Y khoa', 'Cử nhân Y khoa'] 
   })
-  academicDegree: string; // Học vị
+  academicDegree: string;
 
-  @Prop({ maxlength: 2000 })
-  description: string; // Mô tả
-
-  @Prop({ required: true})
-  memberships: String; // Thành viên các tổ chức
-
-  @Prop({ type: [String], default: [] })
-  education: String[]; // Đào tạo
-
-  @Prop({ required: true, min: 0, max: 50 })
-  experienceYears: number; // Kinh nghiệm (số năm)
-
+  @ApiProperty({
+    description: 'URL hình ảnh đại diện',
+    example: '/images/doctors/doctor1.jpg',
+    required: false,
+  })
   @Prop()
-  profileImage: string; // URL hình ảnh
+  profileImage?: string;
 
-  @Prop({ min: 0 })
-  consultationFee: number; // Giá khám
-
-  @Prop({ type: [String], default: [] })
-  expertises: String[]; // Chuyên môn
-
-  // Thông tin liên hệ
-  @Prop({ 
-    required: true,
-    match: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
-    lowercase: true,
-    trim: true 
+  @ApiProperty({
+    description: 'Thời gian tạo',
+    example: '2025-11-05T10:30:00.000Z',
   })
-  email: string;
+  createdAt: Date;
 
-  @Prop({ 
-    required: true,
-    match: /^(\+84|84|0)([3|5|7|8|9])+([0-9]{8})$/
+  @ApiProperty({
+    description: 'Thời gian cập nhật cuối',
+    example: '2025-11-05T15:45:00.000Z',
   })
-  phone: string;
-
-  @Prop({ maxlength: 200 })
-  address: string;
-
-  // Trạng thái
-  @Prop({ default: true })
-  isActive: boolean;
-
-  @Prop({ default: true })
-  isAvailableForBooking: boolean;
+  updatedAt: Date;
 }
 
 export const DoctorSchema = SchemaFactory.createForClass(Doctor);
-
-// Tạo indexes
-DoctorSchema.index({ specialtyId: 1 });
-DoctorSchema.index({ academicTitle: 1 });
-DoctorSchema.index({ experienceYears: 1 });
-DoctorSchema.index({ consultationFee: 1 });
-DoctorSchema.index({ name: 'text', description: 'text' });

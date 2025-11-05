@@ -4,13 +4,15 @@ import { DoctorsService } from './doctors.service';
 import { DoctorsController } from './doctors.controller';
 import { Doctor, DoctorSchema } from './schemas/doctor.schema';
 import { DoctorsRepository } from './repositories/doctors.repository';
+import { AuthModule } from '../auth/auth.module';
 
 @Module({
   imports: [
     MongooseModule.forFeature([{ name: Doctor.name, schema: DoctorSchema }]),
+    AuthModule,
   ],
   controllers: [DoctorsController],
   providers: [DoctorsService, DoctorsRepository],
-  exports: [DoctorsRepository], // Export DoctorsRepository để các module khác có thể sử dụng
+  exports: [DoctorsService, DoctorsRepository],
 })
 export class DoctorsModule {}
