@@ -6,13 +6,12 @@ import {
   HttpStatus,
   UseGuards,
   Get,
+  Logger,
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
-import { RegisterDto } from './dto/register.dto';
-import { LoginDto } from './dto/login.dto';
-import { RefreshTokenDto } from './dto/refresh-token.dto';
+import { RegisterDto, LoginDto, RefreshTokenDto } from './dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { AuthResponse } from './interfaces/auth.interface';
+import { IAuthResponse } from './interfaces/auth.interface';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { GetUser } from '../../common/decorators/get-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -22,6 +21,8 @@ import { UserRole } from '../../enums/user-role.enum';
 @ApiTags('Authentication')
 @Controller('auth')
 export class AuthController {
+  private readonly logger = new Logger(AuthController.name);
+
   constructor(private readonly authService: AuthService) {}
 
   @Post('register')
@@ -29,10 +30,11 @@ export class AuthController {
   @ApiResponse({
     status: 201,
     description: 'User successfully registered',
-    type: 'object',
   })
   @ApiResponse({ status: 409, description: 'User already exists' })
-  async register(@Body() registerDto: RegisterDto): Promise<AuthResponse> {
+  @ApiResponse({ status: 400, description: 'Invalid input data' })
+  async register(@Body() registerDto: RegisterDto): Promise<IAuthResponse> {
+    this.logger.log('User registration attempt');
     return this.authService.register(registerDto);
   }
 
@@ -42,10 +44,10 @@ export class AuthController {
   @ApiResponse({
     status: 200,
     description: 'User successfully logged in',
-    type: 'object',
   })
   @ApiResponse({ status: 401, description: 'Invalid credentials' })
-  async login(@Body() loginDto: LoginDto): Promise<AuthResponse> {
+  async login(@Body() loginDto: LoginDto): Promise<IAuthResponse> {
+    this.logger.log('User login attempt');
     return this.authService.login(loginDto);
   }
 
@@ -55,17 +57,12 @@ export class AuthController {
   @ApiResponse({
     status: 200,
     description: 'Token successfully refreshed',
-    schema: {
-      type: 'object',
-      properties: {
-        accessToken: { type: 'string' },
-      },
-    },
   })
   @ApiResponse({ status: 401, description: 'Invalid refresh token' })
   async refreshToken(
     @Body() refreshTokenDto: RefreshTokenDto,
   ): Promise<{ accessToken: string }> {
+    this.logger.log('Token refresh attempt');
     return this.authService.refreshToken(refreshTokenDto.refreshToken);
   }
 
@@ -77,14 +74,9 @@ export class AuthController {
   @ApiResponse({
     status: 200,
     description: 'User successfully logged out',
-    schema: {
-      type: 'object',
-      properties: {
-        message: { type: 'string' },
-      },
-    },
   })
   async logout(@GetUser('id') userId: string): Promise<{ message: string }> {
+    this.logger.log(`User logout: ${userId}`);
     return this.authService.logout(userId);
   }
 
@@ -96,21 +88,7 @@ export class AuthController {
     status: 200,
     description: 'User profile retrieved successfully',
   })
-  async getProfile(@GetUser() user: { id: string; email: string; role: string; name?: string }) {
+  async getProfile(@GetUser() user: { id: string; email: string; role: string; name: string }) {
     return user;
-  }
-
-  @Get('admin-only')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
-  @ApiBearerAuth('JWT-auth')
-  @ApiOperation({ summary: 'Admin only endpoint example' })
-  @ApiResponse({
-    status: 200,
-    description: 'Admin data retrieved successfully',
-  })
-  @ApiResponse({ status: 403, description: 'Forbidden - Admin access required' })
-  async adminOnly(@GetUser() user: { id: string; email: string; role: string; name?: string }) {
-    return { message: 'This is admin only data', user };
   }
 }

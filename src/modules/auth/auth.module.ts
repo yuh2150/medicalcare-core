@@ -8,7 +8,6 @@ import { AuthService } from './auth.service';
 import { User, UserSchema } from './schemas/user.schema';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { JwtUtilService } from '../../utils/jwt.service';
-import { RolesGuard } from '../../common/guards/roles.guard';
 
 @Module({
   imports: [
@@ -21,17 +20,17 @@ import { RolesGuard } from '../../common/guards/roles.guard';
         if (!secret || secret === 'default_secret') {
           throw new Error('JWT_ACCESS_SECRET must be set in environment variables');
         }
-        const expiresIn = configService.get<string>('JWT_ACCESS_EXPIRES_IN') || '3600';
+        const expiresIn = configService.get<string>('JWT_ACCESS_EXPIRES_IN') || '3600s';
         return {
           secret,
-          signOptions: { expiresIn : expiresIn as any },
+          signOptions: { expiresIn: expiresIn as any },
         };
       },
       inject: [ConfigService],
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, JwtUtilService, RolesGuard],
-  exports: [AuthService, JwtUtilService, PassportModule, RolesGuard, JwtModule],
+  providers: [AuthService, JwtStrategy, JwtUtilService],
+  exports: [AuthService, JwtUtilService, PassportModule, JwtModule],
 })
 export class AuthModule {}
