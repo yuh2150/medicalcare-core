@@ -24,7 +24,7 @@ async function bootstrap() {
   );
 
   // Global prefix for all routes
-  app.setGlobalPrefix('api');
+  app.setGlobalPrefix('medicalcare');
   // Enable CORS
   app.enableCors({
     origin: '*',
