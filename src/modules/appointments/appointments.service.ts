@@ -1,90 +1,53 @@
-import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { AppointmentsRepository } from './repositories/appointments.repository';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
+import { UpdateAppointmentDto } from './dto/update-appointment.dto';
 import { Appointment } from './schemas/appointment.schema';
-import { PaginationDto, PaginatedResponse } from '../../common/dto/pagination.dto';
-import { DoctorsRepository } from '../doctors/repositories/doctors.repository';
 
-/**
- * ✅ OPTIMIZED SERVICE
- * - Business logic validation
- * - Doctor existence check
- * - Ownership validation
- * - Pagination support
- */
 @Injectable()
 export class AppointmentsService {
   constructor(
     private readonly appointmentsRepository: AppointmentsRepository,
-    private readonly doctorsRepository: DoctorsRepository,
   ) {}
 
-  async findAll(
-    paginationDto: PaginationDto,
-    filter: any = {},
-  ): Promise<PaginatedResponse<Appointment>> {
-    const [data, total] = await Promise.all([
-      this.appointmentsRepository.findAll(filter, {
-        skip: paginationDto.skip,
-        limit: paginationDto.limit,
-        sort: { time: -1 }, // Sort by time descending
-      }),
-      this.appointmentsRepository.count(filter),
-    ]);
-
-    return {
-      data,
-      meta: {
-        page: paginationDto.page,
-        limit: paginationDto.limit,
-        total,
-        totalPages: Math.ceil(total / paginationDto.limit),
-      },
-    };
+  async findAll(): Promise<Appointment[]> {
+    return this.appointmentsRepository.findAll();
   }
 
-  async findById(id: string, user: { id: string; role: string }): Promise<Appointment> {
+  async findById(id: string): Promise<Appointment> {
     const appointment = await this.appointmentsRepository.findById(id);
-
-    // Check ownership: admin hoặc customer sở hữu appointment
-    if (user.role !== 'admin' && appointment.customerId !== user.id) {
-      throw new ForbiddenException('You do not have permission to view this appointment');
+    if (!appointment) {
+      throw new NotFoundException('Appointment not found');
     }
-
     return appointment;
   }
 
-  async create(createAppointmentDto: CreateAppointmentDto & { customerId: string }): Promise<Appointment> {
-    // Validate doctor exists
-    const doctor = await this.doctorsRepository.findById(createAppointmentDto.doctorId);
-    if (!doctor) {
-      throw new NotFoundException('Doctor not found');
-    }
-
-    // Validate appointment time is in the future
-    const appointmentTime = new Date(createAppointmentDto.time);
-    if (appointmentTime <= new Date()) {
-      throw new BadRequestException('Appointment time must be in the future');
-    }
-
-    // TODO: Check for conflicts (same doctor, same time)
-    // TODO: Check doctor availability
-
+  async create(createAppointmentDto: CreateAppointmentDto): Promise<Appointment> {
     return this.appointmentsRepository.create({
       ...createAppointmentDto,
-      time: appointmentTime,
+      time: new Date(createAppointmentDto.time),
     });
   }
 
-  async delete(id: string, user: { id: string; role: string }): Promise<void> {
-    const appointment = await this.appointmentsRepository.findById(id);
-
-    // Check ownership: admin hoặc customer sở hữu appointment
-    if (user.role !== 'admin' && appointment.customerId !== user.id) {
-      throw new ForbiddenException('You do not have permission to cancel this appointment');
+  async update(id: string, updateAppointmentDto: UpdateAppointmentDto): Promise<Appointment> {
+    const updateData: any = { ...updateAppointmentDto };
+    if (updateAppointmentDto.time) {
+      updateData.time = new Date(updateAppointmentDto.time);
     }
+    
+    const updated = await this.appointmentsRepository.update(id, updateData);
+    if (!updated) {
+      throw new NotFoundException('Appointment not found');
+    }
+    return updated;
+  }
 
-    await this.appointmentsRepository.delete(id);
+  async delete(id: string): Promise<Appointment> {
+    const deleted = await this.appointmentsRepository.delete(id);
+    if (!deleted) {
+      throw new NotFoundException('Appointment not found');
+    }
+    return deleted;
   }
 }
 

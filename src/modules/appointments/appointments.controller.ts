@@ -3,98 +3,77 @@ import {
   Get,
   Param,
   Post,
+  Put,
   Body,
   Delete,
   UseGuards,
-  Query,
-  HttpCode,
-  HttpStatus,
 } from '@nestjs/common';
 import { AppointmentsService } from './appointments.service';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
+import { UpdateAppointmentDto } from './dto/update-appointment.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
-import { OwnershipGuard } from '../../common/guards/ownership.guard';
-import { ObjectIdValidationPipe } from '../../common/pipes/object-id-validation.pipe';
-import { PaginationDto, PaginatedResponse } from '../../common/dto/pagination.dto';
-import { GetUser } from '../../common/decorators/get-user.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { UserRole } from '../../enums/user-role.enum';
 import {
   ApiTags,
   ApiOperation,
   ApiResponse,
   ApiBearerAuth,
-  ApiParam,
-  ApiQuery,
 } from '@nestjs/swagger';
 import { Appointment } from './schemas/appointment.schema';
 
-
 @ApiTags('Appointments')
 @ApiBearerAuth('JWT-auth')
-@Controller('api/appointments')
+@Controller('appointments')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class AppointmentsController {
   constructor(private readonly appointmentsService: AppointmentsService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Get all appointments with pagination' })
-  @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
-  @ApiQuery({ name: 'limit', required: false, type: Number, example: 10 })
+  @Roles(UserRole.ADMIN, UserRole.DOCTOR, UserRole.CUSTOMER)
+  @ApiOperation({ summary: 'Get all appointments' })
   @ApiResponse({ status: 200, description: 'List of appointments' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async findAll(
-    @Query() paginationDto: PaginationDto,
-    @GetUser() user: { id: string; role: string },
-  ): Promise<PaginatedResponse<Appointment>> {
-    // Customers chỉ xem appointments của mình
-    const filter = user.role === 'admin' ? {} : { customerId: user.id };
-    return this.appointmentsService.findAll(paginationDto, filter);
+  async findAll(): Promise<Appointment[]> {
+    return this.appointmentsService.findAll();
   }
 
   @Get(':id')
+  @Roles(UserRole.ADMIN, UserRole.DOCTOR, UserRole.CUSTOMER)
   @ApiOperation({ summary: 'Get appointment by ID' })
-  @ApiParam({ name: 'id', description: 'Appointment ID' })
   @ApiResponse({ status: 200, description: 'Appointment details' })
   @ApiResponse({ status: 404, description: 'Appointment not found' })
-  @UseGuards(OwnershipGuard)
-  async findById(
-    @Param('id', ObjectIdValidationPipe) id: string,
-    @GetUser() user: { id: string; role: string },
-  ): Promise<Appointment> {
-    return this.appointmentsService.findById(id, user);
+  async findById(@Param('id') id: string): Promise<Appointment> {
+    return this.appointmentsService.findById(id);
   }
 
-  @Post('book')
-  @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Book a new appointment' })
+  @Post()
+  @Roles(UserRole.ADMIN, UserRole.CUSTOMER)
+  @ApiOperation({ summary: 'Create new appointment' })
   @ApiResponse({ status: 201, description: 'Appointment created successfully' })
-  @ApiResponse({ status: 400, description: 'Invalid input data' })
-  @ApiResponse({ status: 404, description: 'Doctor not found' })
-  async create(
-    @Body() createAppointmentDto: CreateAppointmentDto,
-    @GetUser('id') customerId: string,
+  async create(@Body() createAppointmentDto: CreateAppointmentDto): Promise<Appointment> {
+    return this.appointmentsService.create(createAppointmentDto);
+  }
+
+  @Put(':id')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Update appointment' })
+  @ApiResponse({ status: 200, description: 'Appointment updated successfully' })
+  @ApiResponse({ status: 404, description: 'Appointment not found' })
+  async update(
+    @Param('id') id: string,
+    @Body() updateAppointmentDto: UpdateAppointmentDto
   ): Promise<Appointment> {
-    // Set customerId từ authenticated user để tránh spoofing
-    return this.appointmentsService.create({
-      ...createAppointmentDto,
-      customerId,
-    });
+    return this.appointmentsService.update(id, updateAppointmentDto);
   }
 
   @Delete(':id')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Cancel an appointment' })
-  @ApiParam({ name: 'id', description: 'Appointment ID' })
-  @ApiResponse({ status: 200, description: 'Appointment cancelled successfully' })
-  @ApiResponse({ status: 403, description: 'Forbidden - Not the owner' })
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Delete appointment' })
+  @ApiResponse({ status: 200, description: 'Appointment deleted successfully' })
   @ApiResponse({ status: 404, description: 'Appointment not found' })
-  @UseGuards(OwnershipGuard)
-  async delete(
-    @Param('id', ObjectIdValidationPipe) id: string,
-    @GetUser() user: { id: string; role: string },
-  ): Promise<{ message: string }> {
-    await this.appointmentsService.delete(id, user);
-    return { message: 'Appointment cancelled successfully' };
+  async delete(@Param('id') id: string): Promise<Appointment> {
+    return this.appointmentsService.delete(id);
   }
 }
 

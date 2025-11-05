@@ -2,44 +2,32 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { Appointment } from '../schemas/appointment.schema';
-import { CreateAppointmentDto } from '../dto/create-appointment.dto';
-import { BaseRepository } from '../../../common/repositories/base.repository';
-
 
 @Injectable()
-export class AppointmentsRepository extends BaseRepository<Appointment> {
-  protected readonly modelName = 'Appointment';
-
+export class AppointmentsRepository {
   constructor(
-    @InjectModel(Appointment.name) appointmentModel: Model<Appointment>,
-  ) {
-    super(appointmentModel);
+    @InjectModel(Appointment.name) private appointmentModel: Model<Appointment>,
+  ) {}
+
+  async create(createData: any): Promise<Appointment> {
+    const created = new this.appointmentModel(createData);
+    return created.save();
   }
 
-  /**
-   * Find appointments by customer ID
-   */
-  async findByCustomerId(customerId: string) {
-    return this.findAll({ customerId });
+  async findAll(): Promise<Appointment[]> {
+    return this.appointmentModel.find().exec();
   }
 
-  /**
-   * Find appointments by doctor ID
-   */
-  async findByDoctorId(doctorId: string) {
-    return this.findAll({ doctorId });
+  async findById(id: string): Promise<Appointment | null> {
+    return this.appointmentModel.findById(id).exec();
   }
 
-  /**
-   * Find appointments by date range
-   */
-  async findByDateRange(startDate: Date, endDate: Date) {
-    return this.findAll({
-      time: {
-        $gte: startDate,
-        $lte: endDate,
-      },
-    });
+  async update(id: string, updateData: any): Promise<Appointment | null> {
+    return this.appointmentModel.findByIdAndUpdate(id, updateData, { new: true }).exec();
+  }
+
+  async delete(id: string): Promise<Appointment | null> {
+    return this.appointmentModel.findByIdAndDelete(id).exec();
   }
 }
 
