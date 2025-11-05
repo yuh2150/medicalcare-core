@@ -9,9 +9,10 @@ import { AuthModule } from '../auth/auth.module';
 @Module({
   imports: [
     MongooseModule.forFeature([{ name: Plan.name, schema: PlanSchema }]),
-    AuthModule, // Import AuthModule để cung cấp JwtService
+    AuthModule,
   ],
   controllers: [PlansController],
   providers: [PlansService, PlansRepository],
+  exports: [PlansService, PlansRepository],
 })
 export class PlansModule {}

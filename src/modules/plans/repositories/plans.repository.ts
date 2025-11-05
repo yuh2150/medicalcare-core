@@ -1,46 +1,50 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { Plan } from '../schemas/plan.schema';
-import { CreatePlanDto } from '../dto/create-plan.dto';
-import { UpdatePlanDto } from '../dto/update-plan.dto';
+import { Plan, PlanDocument } from '../schemas/plan.schema';
+import { CreatePlanDto, UpdatePlanDto } from '../dto';
 
 @Injectable()
 export class PlansRepository {
+  private readonly logger = new Logger(PlansRepository.name);
+
   constructor(
-    @InjectModel(Plan.name) private planModel: Model<Plan>,
+    @InjectModel(Plan.name) private readonly planModel: Model<PlanDocument>,
   ) {}
 
-  async findAll(): Promise<Plan[]> {
+  async create(createDto: CreatePlanDto): Promise<PlanDocument> {
+    const plan = new this.planModel({
+      ...createDto,
+      date: new Date(createDto.date),
+    });
+    return plan.save();
+  }
+
+  async findAll(): Promise<PlanDocument[]> {
     return this.planModel.find().exec();
   }
 
-  async findById(id: string): Promise<Plan> {
-    const plan = await this.planModel.findById(id).exec();
-    if (!plan) {
-      throw new NotFoundException('Plan not found');
-    }
-    return plan;
+  async findById(id: string): Promise<PlanDocument | null> {
+    return this.planModel.findById(id).exec();
   }
 
-  async create(createPlanDto: CreatePlanDto): Promise<Plan> {
-    const newPlan = new this.planModel(createPlanDto);
-    return newPlan.save();
+  async findByDoctorId(doctorId: string): Promise<PlanDocument[]> {
+    return this.planModel.find({ doctorId }).exec();
   }
 
-  async update(id: string, updatePlanDto: UpdatePlanDto): Promise<Plan> {
-    const updatedPlan = await this.planModel.findByIdAndUpdate(id, updatePlanDto, { new: true }).exec();
-    if (!updatedPlan) {
-      throw new NotFoundException('Plan not found');
+  async update(id: string, updateDto: UpdatePlanDto): Promise<PlanDocument | null> {
+    const updateData: any = { ...updateDto };
+    if (updateDto.date) {
+      updateData.date = new Date(updateDto.date);
     }
-    return updatedPlan;
+    return this.planModel.findByIdAndUpdate(id, updateData, { new: true }).exec();
   }
 
-  async delete(id: string): Promise<Plan> {
-    const deletedPlan = await this.planModel.findByIdAndDelete(id).exec();
-    if (!deletedPlan) {
-      throw new NotFoundException('Plan not found');
-    }
-    return deletedPlan;
+  async delete(id: string): Promise<PlanDocument | null> {
+    return this.planModel.findByIdAndDelete(id).exec();
+  }
+
+  async count(): Promise<number> {
+    return this.planModel.countDocuments().exec();
   }
 }
