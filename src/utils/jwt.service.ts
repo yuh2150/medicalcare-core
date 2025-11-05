@@ -10,9 +10,14 @@ export class JwtUtilService {
    * Sign access token
    * @param payload - Token payload
    * @returns Access token
+   * @throws Error if JWT_ACCESS_SECRET is not configured
    */
   signAccessToken(payload: any): string {
-    return jwt.sign(payload, this.configService.get<string>('JWT_ACCESS_SECRET') || 'default_secret', {
+    const secret = this.configService.get<string>('JWT_ACCESS_SECRET');
+    if (!secret || secret === 'default_secret') {
+      throw new Error('JWT_ACCESS_SECRET must be set in environment variables');
+    }
+    return jwt.sign(payload, secret, {
       expiresIn: this.configService.get<string>('JWT_ACCESS_EXPIRES_IN') || '1h',
     } as jwt.SignOptions);
   }
@@ -21,9 +26,14 @@ export class JwtUtilService {
    * Sign refresh token
    * @param payload - Token payload
    * @returns Refresh token
+   * @throws Error if JWT_REFRESH_SECRET is not configured
    */
   signRefreshToken(payload: any): string {
-    return jwt.sign(payload, this.configService.get<string>('JWT_REFRESH_SECRET') || 'default_refresh_secret', {
+    const secret = this.configService.get<string>('JWT_REFRESH_SECRET');
+    if (!secret || secret === 'default_refresh_secret') {
+      throw new Error('JWT_REFRESH_SECRET must be set in environment variables');
+    }
+    return jwt.sign(payload, secret, {
       expiresIn: this.configService.get<string>('JWT_REFRESH_EXPIRES_IN') || '7d',
     } as jwt.SignOptions);
   }
@@ -32,17 +42,27 @@ export class JwtUtilService {
    * Verify access token
    * @param token - JWT token
    * @returns Decoded payload
+   * @throws Error if token is invalid or secret is not configured
    */
   verifyAccessToken(token: string): any {
-    return jwt.verify(token, this.configService.get<string>('JWT_ACCESS_SECRET') || 'default_secret');
+    const secret = this.configService.get<string>('JWT_ACCESS_SECRET');
+    if (!secret || secret === 'default_secret') {
+      throw new Error('JWT_ACCESS_SECRET must be set in environment variables');
+    }
+    return jwt.verify(token, secret);
   }
 
   /**
    * Verify refresh token
    * @param token - JWT token
    * @returns Decoded payload
+   * @throws Error if token is invalid or secret is not configured
    */
   verifyRefreshToken(token: string): any {
-    return jwt.verify(token, this.configService.get<string>('JWT_REFRESH_SECRET') || 'default_refresh_secret');
+    const secret = this.configService.get<string>('JWT_REFRESH_SECRET');
+    if (!secret || secret === 'default_refresh_secret') {
+      throw new Error('JWT_REFRESH_SECRET must be set in environment variables');
+    }
+    return jwt.verify(token, secret);
   }
 }

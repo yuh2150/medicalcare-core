@@ -128,7 +128,12 @@ export class AuthService {
       
       // Find user and check if refresh token matches
       const user = await this.userModel.findById(payload.sub);
-      if (!user || user.refreshToken !== refreshToken) {
+      if (!user) {
+        throw new UnauthorizedException('User not found');
+      }
+
+      // Verify refresh token matches stored token
+      if (!user.refreshToken || user.refreshToken !== refreshToken) {
         throw new UnauthorizedException('Invalid refresh token');
       }
 
@@ -144,6 +149,9 @@ export class AuthService {
 
       return { accessToken };
     } catch (error) {
+      if (error instanceof UnauthorizedException) {
+        throw error;
+      }
       throw new UnauthorizedException('Invalid refresh token');
     }
   }
@@ -153,6 +161,11 @@ export class AuthService {
    * @param userId - User ID
    */
   async logout(userId: string): Promise<{ message: string }> {
+    const user = await this.userModel.findById(userId);
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
     await this.userModel.findByIdAndUpdate(userId, {
       $unset: { refreshToken: 1 },
     });

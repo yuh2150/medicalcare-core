@@ -1,14 +1,12 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document } from 'mongoose';
 import * as bcrypt from 'bcryptjs';
+import { UserRole } from '../../../enums/user-role.enum';
 
 export type UserDocument = User & Document;
 
-export enum UserRole {
-  ADMIN = 'admin',
-  DOCTOR = 'doctor',
-  CUSTOMER = 'customer',
-}
+// Re-export UserRole for backward compatibility
+export { UserRole };
 
 @Schema({
   timestamps: true,

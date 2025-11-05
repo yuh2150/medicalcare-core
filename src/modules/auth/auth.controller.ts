@@ -14,10 +14,10 @@ import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { AuthResponse } from './interfaces/auth.interface';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
-import { GetUser } from '../../decorators/get-user.decorator';
-import { Roles } from '../../decorators/roles.decorator';
-import { RolesGuard } from '../../guards/roles.guard';
-import { UserRole } from './schemas/user.schema';
+import { GetUser } from '../../common/decorators/get-user.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { UserRole } from '../../enums/user-role.enum';
 
 @ApiTags('Authentication')
 @Controller('auth')
@@ -96,7 +96,7 @@ export class AuthController {
     status: 200,
     description: 'User profile retrieved successfully',
   })
-  async getProfile(@GetUser() user: any) {
+  async getProfile(@GetUser() user: { id: string; email: string; role: string; name?: string }) {
     return user;
   }
 
@@ -109,7 +109,8 @@ export class AuthController {
     status: 200,
     description: 'Admin data retrieved successfully',
   })
-  async adminOnly(@GetUser() user: any) {
+  @ApiResponse({ status: 403, description: 'Forbidden - Admin access required' })
+  async adminOnly(@GetUser() user: { id: string; email: string; role: string; name?: string }) {
     return { message: 'This is admin only data', user };
   }
 }
