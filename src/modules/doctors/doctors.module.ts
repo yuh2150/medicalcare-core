@@ -11,5 +11,6 @@ import { DoctorsRepository } from './repositories/doctors.repository';
   ],
   controllers: [DoctorsController],
   providers: [DoctorsService, DoctorsRepository],
+  exports: [DoctorsRepository], // Export DoctorsRepository để các module khác có thể sử dụng
 })
 export class DoctorsModule {}
