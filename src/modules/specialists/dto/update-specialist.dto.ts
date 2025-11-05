@@ -1,11 +1,46 @@
-import { IsOptional, IsString } from 'class-validator';
+import {
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 
 export class UpdateSpecialistDto {
+  @ApiPropertyOptional({
+    description: 'Tên chuyên khoa',
+    example: 'Tim mạch',
+    minLength: 2,
+    maxLength: 100,
+  })
   @IsOptional()
-  @IsString()
+  @IsString({ message: 'Specialist name must be a string' })
+  @MinLength(2, { message: 'Specialist name must be at least 2 characters' })
+  @MaxLength(100, { message: 'Specialist name cannot exceed 100 characters' })
+  @Transform(({ value }) => value?.trim())
   name?: string;
 
+  @ApiPropertyOptional({
+    description: 'URL hoặc path của hình ảnh chuyên khoa',
+    example: '/images/specialists/cardiology.jpg',
+    maxLength: 500,
+  })
   @IsOptional()
-  @IsString()
+  @IsString({ message: 'Image must be a string' })
+  @MaxLength(500, { message: 'Image path cannot exceed 500 characters' })
+  @Transform(({ value }) => value?.trim())
+  image?: string;
+
+  @ApiPropertyOptional({
+    description: 'Mô tả chi tiết về chuyên khoa',
+    example: 'Chuyên khoa Tim mạch chuyên điều trị các bệnh về tim và mạch máu',
+    maxLength: 2000,
+  })
+  @IsOptional()
+  @IsString({ message: 'Description must be a string' })
+  @MaxLength(2000, { message: 'Description cannot exceed 2000 characters' })
+  @Transform(({ value }) => value?.trim())
   description?: string;
+
 }
