@@ -32,6 +32,10 @@ export class PlansRepository {
     return this.planModel.find({ doctorId }).exec();
   }
 
+  async findByUserId(userId: string): Promise<PlanDocument[]> {
+    return this.planModel.find({ 'timeSlots.bookedBy': userId }).exec();
+  }
+
   async update(id: string, updateDto: UpdatePlanDto): Promise<PlanDocument | null> {
     const updateData: any = { ...updateDto };
     if (updateDto.date) {
@@ -46,5 +50,36 @@ export class PlansRepository {
 
   async count(): Promise<number> {
     return this.planModel.countDocuments().exec();
+  }
+
+  async findByDate(date: Date): Promise<PlanDocument[]> {
+    const startOfDay = new Date(date);
+    startOfDay.setHours(0, 0, 0, 0);
+    
+    const endOfDay = new Date(date);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    return this.planModel.find({
+      date: {
+        $gte: startOfDay,
+        $lte: endOfDay
+      }
+    }).exec();
+  }
+
+  async findByDateAndDoctor(date: Date, doctorId: string): Promise<PlanDocument | null> {
+    const startOfDay = new Date(date);
+    startOfDay.setHours(0, 0, 0, 0);
+    
+    const endOfDay = new Date(date);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    return this.planModel.findOne({
+      doctorId,
+      date: {
+        $gte: startOfDay,
+        $lte: endOfDay
+      }
+    }).exec();
   }
 }

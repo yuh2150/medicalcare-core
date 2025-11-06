@@ -1,6 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
 import { ApiProperty } from '@nestjs/swagger';
+import { ITimeSlot } from '../interfaces/time-slot.interface';
 
 export type PlanDocument = Plan & Document;
 
@@ -22,7 +23,7 @@ export class Plan {
   doctorId: Types.ObjectId;
 
   @ApiProperty({
-    description: 'Ngày lập kế hoạch',
+    description: 'Ngày làm việc',
     example: '2025-11-15',
   })
   @Prop({
@@ -32,14 +33,22 @@ export class Plan {
   date: Date;
 
   @ApiProperty({
-    description: 'Danh sách khung giờ làm việc',
-    example: ['08:00-09:00', '09:00-10:00', '14:00-15:00'],
+    description: 'Danh sách khung giờ làm việc với trạng thái booking',
+    example: [
+      { time: '08:00-09:00', isBooked: false },
+      { time: '09:00-10:00', isBooked: true, bookedBy: '507f1f77bcf86cd799439012' },
+      { time: '14:00-15:00', isBooked: false }
+    ],
   })
   @Prop({
-    type: [String],
+    type: [{
+      time: { type: String, required: true },
+      isBooked: { type: Boolean, default: false },
+      bookedBy: { type: Types.ObjectId, ref: 'User', required: false }
+    }],
     required: true,
   })
-  timeSlots: string[];
+  timeSlots: ITimeSlot[];
 
   @ApiProperty({
     description: 'Ghi chú thêm',

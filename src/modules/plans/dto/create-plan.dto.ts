@@ -6,9 +6,11 @@ import {
   IsOptional,
   MaxLength,
   IsMongoId,
+  ValidateNested,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
+import { TimeSlotDto } from './time-slot.dto';
 
 export class CreatePlanDto {
   @ApiProperty({
@@ -34,12 +36,18 @@ export class CreatePlanDto {
 
   @ApiProperty({
     description: 'Danh sách khung giờ làm việc',
-    example: ['08:00-09:00', '09:00-10:00', '14:00-15:00'],
-    type: [String],
+    example: [
+      { time: '08:00-09:00', isBooked: false },
+      { time: '09:00-10:00', isBooked: false },
+      { time: '14:00-15:00', isBooked: false }
+    ],
+    type: [TimeSlotDto],
   })
   @IsNotEmpty({ message: 'Time slots are required' })
   @IsArray({ message: 'Time slots must be an array' })
-  timeSlots: string[];
+  @ValidateNested({ each: true })
+  @Type(() => TimeSlotDto)
+  timeSlots: TimeSlotDto[];
 
   @ApiPropertyOptional({
     description: 'Ghi chú thêm',
