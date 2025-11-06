@@ -29,6 +29,7 @@ import { UserRole } from '../../enums/user-role.enum';
 
 @ApiTags('Specialists')
 @Controller('api/specialists')
+@ApiBearerAuth('JWT-auth')
 export class SpecialistsController {
   private readonly logger = new Logger(SpecialistsController.name);
 

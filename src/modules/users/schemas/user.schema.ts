@@ -2,6 +2,7 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document } from 'mongoose';
 import { ApiProperty } from '@nestjs/swagger';
 import { UserRole } from '../../../enums/user-role.enum';
+import { UserStatus } from '../../../enums/user-status.enum';
 
 export type UserDocument = User & Document;
 
@@ -32,6 +33,18 @@ export class User {
   email: string;
 
   @ApiProperty({
+    description: 'User phone number',
+    example: '+1234567890',
+  })
+  @Prop({
+    required: true,
+    unique: true,
+    trim: true,
+    match: [/^\+?[1-9]\d{1,14}$/, 'Please enter a valid phone number'],
+  })
+  phone: string;
+
+  @ApiProperty({
     description: 'User password',
     example: 'password123',
   })
@@ -49,6 +62,18 @@ export class User {
     default: UserRole.CUSTOMER 
   })
   role: UserRole;
+
+  @ApiProperty({
+    description: 'User status',
+    enum: UserStatus,
+    example: UserStatus.ACTIVE,
+  })
+  @Prop({
+    type: String,
+    enum: Object.values(UserStatus),
+    default: UserStatus.ACTIVE,
+  })
+  status: UserStatus;
 
   @ApiProperty({
     description: 'User avatar URL',

@@ -3,6 +3,7 @@ import { UsersRepository } from './repositories/users.repository';
 import { CreateUserDto, UpdateUserDto } from './dto';
 import { UserDocument } from './schemas/user.schema';
 import { UserRole } from '../../enums/user-role.enum';
+import { UserStatus } from '../../enums/user-status.enum';
 import * as bcrypt from 'bcryptjs';
 
 @Injectable()
@@ -51,13 +52,20 @@ export class UsersService {
    */
   async create(createUserDto: CreateUserDto): Promise<UserDocument> {
     try {
-      const { name, email, password, role = UserRole.CUSTOMER, avatar } = createUserDto;
+      const { name, email, phone, password, role = UserRole.CUSTOMER, status = UserStatus.ACTIVE, avatar } = createUserDto;
 
-      // Check if user already exists
+      // Check if user already exists by email
       const existingUser = await this.usersRepository.findByEmail(email);
       if (existingUser) {
         this.logger.warn(`Attempt to create user with existing email: ${email}`);
         throw new ConflictException('User with this email already exists');
+      }
+
+      // Check if user already exists by phone
+      const existingPhoneUser = await this.usersRepository.findByPhone(phone);
+      if (existingPhoneUser) {
+        this.logger.warn(`Attempt to create user with existing phone: ${phone}`);
+        throw new ConflictException('User with this phone number already exists');
       }
 
       // Hash password
@@ -68,8 +76,10 @@ export class UsersService {
       const userData = {
         name: name.trim(),
         email: email.toLowerCase().trim(),
+        phone: phone.trim(),
         password: hashedPassword,
         role,
+        status,
         avatar: avatar?.trim(),
       };
 
@@ -103,6 +113,15 @@ export class UsersService {
         }
       }
 
+      // Check phone uniqueness if phone is being updated
+      if (updateUserDto.phone && updateUserDto.phone !== existingUser.phone) {
+        const phoneExists = await this.usersRepository.findByPhone(updateUserDto.phone);
+        if (phoneExists) {
+          this.logger.warn(`Attempt to update user with existing phone: ${updateUserDto.phone}`);
+          throw new ConflictException('Phone number already exists');
+        }
+      }
+
       // Prepare update data
       const updateData: any = { ...updateUserDto };
       
@@ -115,6 +134,7 @@ export class UsersService {
       // Sanitize data
       if (updateData.name) updateData.name = updateData.name.trim();
       if (updateData.email) updateData.email = updateData.email.toLowerCase().trim();
+      if (updateData.phone) updateData.phone = updateData.phone.trim();
       if (updateData.avatar) updateData.avatar = updateData.avatar.trim();
 
       const updatedUser = await this.usersRepository.update(id, updateData);
@@ -149,6 +169,21 @@ export class UsersService {
       return deletedUser;
     } catch (error) {
       this.logger.error(`Failed to delete user ${id}: ${error.message}`);
+      throw error;
+    }
+  }
+
+  /**
+   * Get users by status
+   * @param status - User status
+   * @returns Array of users with specific status
+   */
+  async findByStatus(status: UserStatus): Promise<UserDocument[]> {
+    try {
+      this.logger.log(`Retrieving users with status: ${status}`);
+      return this.usersRepository.findByStatus(status);
+    } catch (error) {
+      this.logger.error(`Failed to retrieve users by status ${status}: ${error.message}`);
       throw error;
     }
   }

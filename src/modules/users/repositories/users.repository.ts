@@ -26,6 +26,14 @@ export class UsersRepository {
     return this.userModel.findOne({ email: email.toLowerCase().trim() }).exec();
   }
 
+  async findByPhone(phone: string): Promise<UserDocument | null> {
+    return this.userModel.findOne({ phone: phone.trim() }).exec();
+  }
+
+  async findByStatus(status: string): Promise<UserDocument[]> {
+    return this.userModel.find({ status }).exec();
+  }
+
   async update(id: string, updateData: any): Promise<UserDocument | null> {
     return this.userModel.findByIdAndUpdate(id, updateData, { new: true }).exec();
   }

@@ -9,7 +9,8 @@ import {
   UseGuards,
   Logger,
   HttpStatus,
-  HttpCode
+  HttpCode,
+  Query
 } from '@nestjs/common';
 import { 
   ApiTags, 
@@ -24,11 +25,12 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { UserRole } from '../../enums/user-role.enum';
+import { UserStatus } from '../../enums/user-status.enum';
 import { UserDocument, User } from './schemas/user.schema';
 
 @ApiTags('Users')
 @ApiBearerAuth('JWT-auth')
-@Controller('users')
+@Controller('api/users')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class UsersController {
   private readonly logger = new Logger(UsersController.name);
@@ -47,6 +49,45 @@ export class UsersController {
   async findAll(): Promise<UserDocument[]> {
     this.logger.log('Getting all users');
     return this.usersService.findAll();
+  }
+
+  @Get('stats/count')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Get total user count' })
+  @ApiResponse({ 
+    status: 200, 
+    description: 'User count retrieved successfully',
+    schema: {
+      type: 'object',
+      properties: {
+        count: { type: 'number' }
+      }
+    }
+  })
+  @ApiResponse({ status: 403, description: 'Forbidden - Admin access required' })
+  async getCount(): Promise<{ count: number }> {
+    this.logger.log('Getting user count');
+    const count = await this.usersService.getCount();
+    return { count };
+  }
+
+  @Get('status/:status')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Get users by status' })
+  @ApiParam({ 
+    name: 'status', 
+    description: 'User status',
+    enum: UserStatus,
+  })
+  @ApiResponse({ 
+    status: 200, 
+    description: 'Users retrieved successfully',
+    type: [User]
+  })
+  @ApiResponse({ status: 403, description: 'Forbidden - Admin access required' })
+  async findByStatus(@Param('status') status: UserStatus): Promise<UserDocument[]> {
+    this.logger.log(`Getting users with status: ${status}`);
+    return this.usersService.findByStatus(status);
   }
 
   @Get(':id')
@@ -117,25 +158,5 @@ export class UsersController {
   async delete(@Param('id') id: string): Promise<UserDocument> {
     this.logger.log(`Deleting user: ${id}`);
     return this.usersService.delete(id);
-  }
-
-  @Get('stats/count')
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Get total user count' })
-  @ApiResponse({ 
-    status: 200, 
-    description: 'User count retrieved successfully',
-    schema: {
-      type: 'object',
-      properties: {
-        count: { type: 'number' }
-      }
-    }
-  })
-  @ApiResponse({ status: 403, description: 'Forbidden - Admin access required' })
-  async getCount(): Promise<{ count: number }> {
-    this.logger.log('Getting user count');
-    const count = await this.usersService.getCount();
-    return { count };
   }
 }
