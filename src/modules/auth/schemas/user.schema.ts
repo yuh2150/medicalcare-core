@@ -2,6 +2,7 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document } from 'mongoose';
 import * as bcrypt from 'bcryptjs';
 import { UserRole } from '../../../enums/user-role.enum';
+import { UserStatus } from '../../../enums/user-status.enum';
 
 export type UserDocument = User & Document;
 
@@ -39,6 +40,14 @@ export class User {
 
   @Prop({
     required: true,
+    unique: true,
+    trim: true,
+    match: [/^\+?[1-9]\d{1,14}$/, 'Please enter a valid phone number'],
+  })
+  phone: string;
+
+  @Prop({
+    required: true,
     minlength: 6,
   })
   password: string;
@@ -49,6 +58,13 @@ export class User {
     default: UserRole.CUSTOMER,
   })
   role: UserRole;
+
+  @Prop({
+    type: String,
+    enum: Object.values(UserStatus),
+    default: UserStatus.ACTIVE,
+  })
+  status: UserStatus;
 
   @Prop({
     required: false,

@@ -18,6 +18,22 @@ export class DoctorsService {
       throw new ConflictException('Doctor with this name already exists');
     }
 
+    // Check if email is provided and already exists
+    if (createDto.email) {
+      const existingEmailDoctor = await this.doctorsRepository.findByEmail(createDto.email);
+      if (existingEmailDoctor) {
+        throw new ConflictException('Doctor with this email already exists');
+      }
+    }
+
+    // Check if phone is provided and already exists
+    if (createDto.phone) {
+      const existingPhoneDoctor = await this.doctorsRepository.findByPhone(createDto.phone);
+      if (existingPhoneDoctor) {
+        throw new ConflictException('Doctor with this phone number already exists');
+      }
+    }
+
     const doctor = await this.doctorsRepository.create(createDto);
     this.logger.log(`Successfully created doctor: ${doctor.id}`);
     return doctor;
@@ -49,6 +65,35 @@ export class DoctorsService {
     return doctors;
   }
 
+  async findByEmail(email: string): Promise<DoctorDocument | null> {
+    this.logger.log(`Finding doctor by email: ${email}`);
+    const doctor = await this.doctorsRepository.findByEmail(email);
+    if (doctor) {
+      this.logger.log(`Successfully found doctor by email: ${email}`);
+    } else {
+      this.logger.log(`No doctor found with email: ${email}`);
+    }
+    return doctor;
+  }
+
+  async findByPhone(phone: string): Promise<DoctorDocument | null> {
+    this.logger.log(`Finding doctor by phone: ${phone}`);
+    const doctor = await this.doctorsRepository.findByPhone(phone);
+    if (doctor) {
+      this.logger.log(`Successfully found doctor by phone: ${phone}`);
+    } else {
+      this.logger.log(`No doctor found with phone: ${phone}`);
+    }
+    return doctor;
+  }
+
+  async findByStatus(status: string): Promise<DoctorDocument[]> {
+    this.logger.log(`Finding doctors by status: ${status}`);
+    const doctors = await this.doctorsRepository.findByStatus(status);
+    this.logger.log(`Found ${doctors.length} doctors with status: ${status}`);
+    return doctors;
+  }
+
   async update(id: string, updateDto: UpdateDoctorDto): Promise<DoctorDocument> {
     this.logger.log(`Updating doctor: ${id}`);
 
@@ -62,6 +107,22 @@ export class DoctorsService {
       const conflictingDoctor = await this.doctorsRepository.findByName(updateDto.name);
       if (conflictingDoctor && conflictingDoctor.id !== id) {
         throw new ConflictException('Doctor with this name already exists');
+      }
+    }
+
+    // Check if email is being updated and if it conflicts with another doctor
+    if (updateDto.email && updateDto.email !== existingDoctor.email) {
+      const conflictingEmailDoctor = await this.doctorsRepository.findByEmail(updateDto.email);
+      if (conflictingEmailDoctor && conflictingEmailDoctor.id !== id) {
+        throw new ConflictException('Doctor with this email already exists');
+      }
+    }
+
+    // Check if phone is being updated and if it conflicts with another doctor
+    if (updateDto.phone && updateDto.phone !== existingDoctor.phone) {
+      const conflictingPhoneDoctor = await this.doctorsRepository.findByPhone(updateDto.phone);
+      if (conflictingPhoneDoctor && conflictingPhoneDoctor.id !== id) {
+        throw new ConflictException('Doctor with this phone number already exists');
       }
     }
 

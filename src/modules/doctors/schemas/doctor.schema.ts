@@ -1,6 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
 import { ApiProperty } from '@nestjs/swagger';
+import { DoctorStatus } from '../../../enums/doctor-status.enum';
 
 export type DoctorDocument = Doctor & Document;
 
@@ -16,6 +17,31 @@ export class Doctor {
   })
   @Prop({ required: true, trim: true, maxlength: 100 })
   name: string;
+
+  @ApiProperty({
+    description: 'Email bác sĩ',
+    example: 'doctor@hospital.com',
+    required: false,
+  })
+  @Prop({ 
+    required: false,
+    lowercase: true,
+    trim: true,
+    match: [/^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/, 'Please enter a valid email']
+  })
+  email?: string;
+
+  @ApiProperty({
+    description: 'Số điện thoại bác sĩ',
+    example: '+84901234567',
+    required: false,
+  })
+  @Prop({
+    required: false,
+    trim: true,
+    match: [/^\+?[1-9]\d{1,14}$/, 'Please enter a valid phone number'],
+  })
+  phone?: string;
 
   @ApiProperty({
     description: 'ID chuyên khoa',
@@ -45,12 +71,72 @@ export class Doctor {
   academicDegree: string;
 
   @ApiProperty({
+    description: 'Mô tả về bác sĩ',
+    example: 'Bác sĩ có nhiều năm kinh nghiệm trong lĩnh vực tim mạch',
+    required: false,
+  })
+  @Prop({ trim: true, maxlength: 1000 })
+  description?: string;
+
+  @ApiProperty({
+    description: 'Thành viên các tổ chức y tế',
+    example: 'Hội Tim mạch Việt Nam, Hiệp hội Bác sĩ Châu Á',
+    required: false,
+  })
+  @Prop({ trim: true, maxlength: 500 })
+  membership?: string;
+
+  @ApiProperty({
+    description: 'Quá trình đào tạo',
+    example: 'Tốt nghiệp Đại học Y Hà Nội, Thạc sĩ tại Đại học Tokyo',
+    required: false,
+  })
+  @Prop({ trim: true, maxlength: 1000 })
+  training?: string;
+
+  @ApiProperty({
+    description: 'Kinh nghiệm làm việc',
+    example: '10 năm kinh nghiệm tại Bệnh viện Bạch Mai, 5 năm tại Singapore',
+    required: false,
+  })
+  @Prop({ trim: true, maxlength: 1000 })
+  experience?: string;
+
+  @ApiProperty({
     description: 'URL hình ảnh đại diện',
     example: '/images/doctors/doctor1.jpg',
     required: false,
   })
   @Prop()
-  profileImage?: string;
+  avatar?: string;
+
+  @ApiProperty({
+    description: 'Các URL hình ảnh bổ sung',
+    example: ['/images/doctors/cert1.jpg', '/images/doctors/cert2.jpg'],
+    required: false,
+  })
+  @Prop({ type: [String] })
+  additionalImages?: string[];
+
+  @ApiProperty({
+    description: 'Giá khám chuyên môn (VND)',
+    example: 500000,
+    required: false,
+  })
+  @Prop({ min: 0 })
+  consultationFee?: number;
+
+  @ApiProperty({
+    description: 'Trạng thái hoạt động',
+    enum: DoctorStatus,
+    example: DoctorStatus.ACTIVE,
+  })
+  @Prop({
+    type: String,
+    enum: Object.values(DoctorStatus),
+    default: DoctorStatus.ACTIVE,
+  })
+  status: DoctorStatus;
 
   @ApiProperty({
     description: 'Thời gian tạo',

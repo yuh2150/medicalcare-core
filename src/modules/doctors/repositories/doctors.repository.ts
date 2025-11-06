@@ -29,8 +29,20 @@ export class DoctorsRepository {
     return this.doctorModel.findOne({ name }).exec();
   }
 
+  async findByEmail(email: string): Promise<DoctorDocument | null> {
+    return this.doctorModel.findOne({ email: email.toLowerCase().trim() }).exec();
+  }
+
+  async findByPhone(phone: string): Promise<DoctorDocument | null> {
+    return this.doctorModel.findOne({ phone: phone.trim() }).exec();
+  }
+
   async findBySpecialtyId(specialtyId: string): Promise<DoctorDocument[]> {
     return this.doctorModel.find({ specialtyId }).exec();
+  }
+
+  async findByStatus(status: string): Promise<DoctorDocument[]> {
+    return this.doctorModel.find({ status }).exec();
   }
 
   async update(id: string, updateDto: UpdateDoctorDto): Promise<DoctorDocument | null> {

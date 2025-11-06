@@ -6,6 +6,7 @@ import { RegisterDto, LoginDto } from './dto';
 import { JwtUtilService } from '../../utils/jwt.service';
 import { comparePassword } from '../../utils/hash';
 import { IAuthResponse, ITokenPayload } from './interfaces/auth.interface';
+import { UserStatus } from '../../enums/user-status.enum';
 
 @Injectable()
 export class AuthService {
@@ -23,21 +24,30 @@ export class AuthService {
    */
   async register(registerDto: RegisterDto): Promise<IAuthResponse> {
     try {
-      const { name, email, password, role = UserRole.CUSTOMER, avatar } = registerDto;
+      const { name, email, phone, password, role = UserRole.CUSTOMER, status = UserStatus.ACTIVE, avatar } = registerDto;
 
-      // Check if user already exists
+      // Check if user already exists by email
       const existingUser = await this.userModel.findOne({ email }).lean();
       if (existingUser) {
         this.logger.warn(`Registration attempt with existing email: ${email}`);
         throw new ConflictException('User with this email already exists');
       }
 
+      // Check if user already exists by phone
+      const existingPhoneUser = await this.userModel.findOne({ phone }).lean();
+      if (existingPhoneUser) {
+        this.logger.warn(`Registration attempt with existing phone: ${phone}`);
+        throw new ConflictException('User with this phone number already exists');
+      }
+
       // Create new user
       const user = new this.userModel({
         name: name.trim(),
         email: email.toLowerCase().trim(),
+        phone: phone.trim(),
         password,
         role,
+        status,
         avatar,
       });
 
@@ -65,7 +75,9 @@ export class AuthService {
           id: (savedUser as any)._id.toString(),
           name: savedUser.name,
           email: savedUser.email,
+          phone: savedUser.phone,
           role: savedUser.role,
+          status: savedUser.status,
           avatar: savedUser.avatar,
         },
       };
@@ -117,7 +129,9 @@ export class AuthService {
           id: (user._id as any).toString(),
           name: user.name,
           email: user.email,
+          phone: user.phone,
           role: user.role,
+          status: user.status,
           avatar: user.avatar,
         },
       };
