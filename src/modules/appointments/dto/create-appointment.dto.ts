@@ -4,9 +4,12 @@ import {
   IsOptional, 
   MaxLength,
   IsMongoId,
-  IsDateString
+  IsDateString,
+  IsEnum
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import { AppointmentStatus } from '../../../enums/appointment-status.enum';
 
 export class CreateAppointmentDto {
   @ApiProperty({
@@ -14,7 +17,6 @@ export class CreateAppointmentDto {
     example: '507f1f77bcf86cd799439011'
   })
   @IsNotEmpty({ message: 'Doctor ID is required' })
-  @IsString({ message: 'Doctor ID must be a string' })
   @IsMongoId({ message: 'Invalid doctor ID format' })
   doctorId: string;
 
@@ -23,17 +25,33 @@ export class CreateAppointmentDto {
     example: '507f1f77bcf86cd799439012'
   })
   @IsNotEmpty({ message: 'Customer ID is required' })
-  @IsString({ message: 'Customer ID must be a string' })
   @IsMongoId({ message: 'Invalid customer ID format' })
   customerId: string;
 
-  @ApiProperty({
-    description: 'Thời gian hẹn',
-    example: '2025-11-15T14:30:00.000Z'
+  @ApiPropertyOptional({
+    description: 'ID của Plan tương ứng (ngày làm việc của bác sĩ)',
+    example: '655f1f77bcf86cd799439099'
   })
-  @IsNotEmpty({ message: 'Appointment time is required' })
+  @IsOptional()
+  @IsMongoId({ message: 'Invalid plan ID format' })
+  planId?: string;
+
+  @ApiProperty({
+    description: 'Khung giờ cụ thể trong ngày',
+    example: '09:00-10:00'
+  })
+  @IsNotEmpty({ message: 'Time slot is required' })
+  @IsString({ message: 'Time slot must be a string' })
+  @Transform(({ value }) => value?.trim())
+  timeSlot: string;
+
+  @ApiProperty({
+    description: 'Ngày hẹn (YYYY-MM-DD hoặc ISO string)',
+    example: '2025-11-15'
+  })
+  @IsNotEmpty({ message: 'Appointment date is required' })
   @IsDateString({}, { message: 'Invalid date format' })
-  time: string;
+  date: string;
 
   @ApiPropertyOptional({
     description: 'Lý do khám bệnh',
@@ -43,5 +61,17 @@ export class CreateAppointmentDto {
   @IsOptional()
   @IsString({ message: 'Reason must be a string' })
   @MaxLength(500, { message: 'Reason cannot exceed 500 characters' })
+  @Transform(({ value }) => value?.trim())
   reason?: string;
+
+  @ApiPropertyOptional({
+    description: 'Ghi chú thêm',
+    example: 'Bệnh nhân cần chuẩn bị xét nghiệm máu',
+    maxLength: 1000
+  })
+  @IsOptional()
+  @IsString({ message: 'Notes must be a string' })
+  @MaxLength(1000, { message: 'Notes cannot exceed 1000 characters' })
+  @Transform(({ value }) => value?.trim())
+  notes?: string;
 }

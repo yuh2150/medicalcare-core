@@ -1,8 +1,16 @@
+import { Types } from 'mongoose';
+import { AppointmentStatus } from '../../../enums/appointment-status.enum';
+
 export interface IAppointment {
-  doctorId: string;
-  customerId: string;
-  time: Date;
+  id: string;
+  doctorId: Types.ObjectId;
+  customerId: Types.ObjectId;
+  planId?: Types.ObjectId;
+  timeSlot: string;
+  date: Date;
   reason?: string;
+  status: AppointmentStatus;
+  notes?: string;
   createdAt: Date;
   updatedAt: Date;
 }

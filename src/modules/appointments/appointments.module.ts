@@ -1,15 +1,17 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AppointmentsService } from './appointments.service';
 import { AppointmentsController } from './appointments.controller';
 import { Appointment, AppointmentSchema } from './schemas/appointment.schema';
 import { AuthModule } from '../auth/auth.module';
 import { AppointmentsRepository } from './repositories/appointments.repository';
+import { PlansModule } from '../plans/plans.module';
 
 @Module({
   imports: [
     MongooseModule.forFeature([{ name: Appointment.name, schema: AppointmentSchema }]),
     AuthModule,
+    forwardRef(() => PlansModule),
   ],
   controllers: [AppointmentsController],
   providers: [AppointmentsService, AppointmentsRepository],
