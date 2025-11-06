@@ -38,7 +38,7 @@ async function bootstrap(): Promise<void> {
     );
 
     // Set global API prefix
-    app.setGlobalPrefix('api/v1');
+    app.setGlobalPrefix('medicalcare');
 
     // Configure CORS for security
     const corsOrigins = process.env.CORS_ORIGINS?.split(',') || ['http://localhost:3000'];
@@ -120,7 +120,7 @@ async function bootstrap(): Promise<void> {
     }
 
     // Start the server
-    await app.listen(port, '0.0.0.0');
+    await app.listen(port);
     
     // Log startup information
     logger.log(`🚀 Medical Care API started successfully`);
