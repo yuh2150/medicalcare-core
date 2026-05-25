@@ -30,6 +30,11 @@ export class SpecialistsService {
     return specialists;
   }
 
+  async findByName(name: string): Promise<SpecialistDocument | null> {
+    this.logger.log(`Finding specialist by name: ${name}`);
+    return this.specialistsRepository.findByName(name);
+  }
+
   async findById(id: string): Promise<SpecialistDocument> {
     this.logger.log(`Finding specialist by ID: ${id}`);
     const specialist = await this.specialistsRepository.findById(id);

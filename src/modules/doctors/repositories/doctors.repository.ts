@@ -29,6 +29,14 @@ export class DoctorsRepository {
     return this.doctorModel.findOne({ name }).exec();
   }
 
+  async searchByName(name: string): Promise<DoctorDocument[]> {
+    const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return this.doctorModel
+      .find({ name: { $regex: escapedName, $options: 'i' } })
+      .populate('specialtyId', 'name')
+      .exec();
+  }
+
   async findByEmail(email: string): Promise<DoctorDocument | null> {
     return this.doctorModel.findOne({ email: email.toLowerCase().trim() }).exec();
   }

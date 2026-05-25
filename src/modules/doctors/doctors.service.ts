@@ -65,6 +65,13 @@ export class DoctorsService {
     return doctors;
   }
 
+  async searchByName(name: string): Promise<DoctorDocument[]> {
+    this.logger.log(`Searching doctors by name: ${name}`);
+    const doctors = await this.doctorsRepository.searchByName(name);
+    this.logger.log(`Found ${doctors.length} doctors for name: ${name}`);
+    return doctors;
+  }
+
   async findByEmail(email: string): Promise<DoctorDocument | null> {
     this.logger.log(`Finding doctor by email: ${email}`);
     const doctor = await this.doctorsRepository.findByEmail(email);

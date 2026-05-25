@@ -14,7 +14,14 @@ import {
   Query,
 } from '@nestjs/common';
 import { AppointmentsService } from './appointments.service';
-import { CreateAppointmentDto, UpdateAppointmentDto, ConfirmAppointmentDto } from './dto';
+import {
+  CreateAppointmentDto,
+  UpdateAppointmentDto,
+  ConfirmAppointmentDto,
+  AppointmentCreatedResponseDto,
+  AppointmentDetailResponseDto,
+  AppointmentStatisticsResponseDto,
+} from './dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -24,6 +31,8 @@ import {
   ApiTags,
   ApiOperation,
   ApiResponse,
+  ApiCreatedResponse,
+  ApiOkResponse,
   ApiBearerAuth,
   ApiParam,
   ApiQuery,
@@ -44,10 +53,10 @@ export class AppointmentsController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create a new appointment (with automatic plan booking)' })
   @ApiBody({ type: CreateAppointmentDto })
-  @ApiResponse({ status: 201, description: 'Appointment created successfully' })
+  @ApiCreatedResponse({ type: AppointmentCreatedResponseDto, description: 'Appointment created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
   @ApiResponse({ status: 409, description: 'Time slot already booked' })
-  async create(@Body(ValidationPipe) createDto: CreateAppointmentDto) {
+  async create(@Body(ValidationPipe) createDto: CreateAppointmentDto): Promise<AppointmentCreatedResponseDto> {
     this.logger.log('Creating appointment');
     return this.appointmentsService.create(createDto);
   }
@@ -56,8 +65,8 @@ export class AppointmentsController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get all appointments' })
-  @ApiResponse({ status: 200, description: 'Appointments retrieved successfully' })
-  async findAll() {
+  @ApiOkResponse({ type: [AppointmentDetailResponseDto], description: 'Appointments retrieved successfully' })
+  async findAll(): Promise<AppointmentDetailResponseDto[]> {
     this.logger.log('Getting all appointments');
     return this.appointmentsService.findAll();
   }
@@ -67,8 +76,8 @@ export class AppointmentsController {
   @Roles(UserRole.ADMIN)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get appointment statistics' })
-  @ApiResponse({ status: 200, description: 'Statistics retrieved successfully' })
-  async getStatistics() {
+  @ApiOkResponse({ type: AppointmentStatisticsResponseDto, description: 'Statistics retrieved successfully' })
+  async getStatistics(): Promise<AppointmentStatisticsResponseDto> {
     this.logger.log('Getting appointment statistics');
     return this.appointmentsService.getStatistics();
   }
@@ -82,8 +91,8 @@ export class AppointmentsController {
     description: 'Appointment status',
     enum: AppointmentStatus,
   })
-  @ApiResponse({ status: 200, description: 'Appointments retrieved successfully' })
-  async findByStatus(@Param('status') status: AppointmentStatus) {
+  @ApiOkResponse({ type: [AppointmentDetailResponseDto], description: 'Appointments retrieved successfully' })
+  async findByStatus(@Param('status') status: AppointmentStatus): Promise<AppointmentDetailResponseDto[]> {
     this.logger.log(`Getting appointments with status: ${status}`);
     return this.appointmentsService.findByStatus(status);
   }
@@ -93,8 +102,8 @@ export class AppointmentsController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get appointments by doctor ID' })
   @ApiParam({ name: 'doctorId', description: 'Doctor ID' })
-  @ApiResponse({ status: 200, description: 'Doctor appointments retrieved successfully' })
-  async findByDoctorId(@Param('doctorId') doctorId: string) {
+  @ApiOkResponse({ type: [AppointmentDetailResponseDto], description: 'Doctor appointments retrieved successfully' })
+  async findByDoctorId(@Param('doctorId') doctorId: string): Promise<AppointmentDetailResponseDto[]> {
     this.logger.log(`Getting appointments for doctor: ${doctorId}`);
     return this.appointmentsService.findByDoctorId(doctorId);
   }
@@ -104,8 +113,8 @@ export class AppointmentsController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get appointments by customer ID' })
   @ApiParam({ name: 'customerId', description: 'Customer ID' })
-  @ApiResponse({ status: 200, description: 'Customer appointments retrieved successfully' })
-  async findByCustomerId(@Param('customerId') customerId: string) {
+  @ApiOkResponse({ type: [AppointmentDetailResponseDto], description: 'Customer appointments retrieved successfully' })
+  async findByCustomerId(@Param('customerId') customerId: string): Promise<AppointmentDetailResponseDto[]> {
     this.logger.log(`Getting appointments for customer: ${customerId}`);
     return this.appointmentsService.findByCustomerId(customerId);
   }
@@ -116,11 +125,11 @@ export class AppointmentsController {
   @ApiOperation({ summary: 'Get appointments by date range' })
   @ApiQuery({ name: 'startDate', description: 'Start date (YYYY-MM-DD)' })
   @ApiQuery({ name: 'endDate', description: 'End date (YYYY-MM-DD)' })
-  @ApiResponse({ status: 200, description: 'Appointments retrieved successfully' })
+  @ApiOkResponse({ type: [AppointmentDetailResponseDto], description: 'Appointments retrieved successfully' })
   async findByDateRange(
     @Query('startDate') startDate: string,
     @Query('endDate') endDate: string,
-  ) {
+  ): Promise<AppointmentDetailResponseDto[]> {
     this.logger.log(`Getting appointments between ${startDate} and ${endDate}`);
     return this.appointmentsService.findByDateRange(startDate, endDate);
   }
@@ -130,9 +139,9 @@ export class AppointmentsController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get appointment by ID' })
   @ApiParam({ name: 'id', description: 'Appointment ID' })
-  @ApiResponse({ status: 200, description: 'Appointment retrieved successfully' })
+  @ApiOkResponse({ type: AppointmentDetailResponseDto, description: 'Appointment retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Appointment not found' })
-  async findById(@Param('id') id: string) {
+  async findById(@Param('id') id: string): Promise<AppointmentDetailResponseDto> {
     this.logger.log(`Getting appointment by ID: ${id}`);
     return this.appointmentsService.findById(id);
   }

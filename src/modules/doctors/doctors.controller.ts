@@ -12,22 +12,34 @@ import {
   Logger,
   ValidationPipe,
   NotFoundException,
+  Query,
+  BadRequestException,
 } from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
+  ApiOkResponse,
   ApiResponse,
   ApiParam,
   ApiBearerAuth,
   ApiBody,
+  ApiQuery,
 } from '@nestjs/swagger';
 import { DoctorsService } from './doctors.service';
-import { CreateDoctorDto, UpdateDoctorDto } from './dto';
+import {
+  CreateDoctorDto,
+  UpdateDoctorDto,
+  DoctorSummaryResponseDto,
+  DoctorPlanResponseDto,
+  DoctorAvailableSlotsResponseDto,
+} from './dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { UserRole } from '../../enums/user-role.enum';
 import { DoctorStatus } from '../../enums/doctor-status.enum';
+import { SpecialistsService } from '../specialists/specialists.service';
+import { PlansService } from '../plans/plans.service';
 
 @ApiTags('Doctors')
 @Controller('api/doctors')
@@ -35,7 +47,11 @@ import { DoctorStatus } from '../../enums/doctor-status.enum';
 export class DoctorsController {
   private readonly logger = new Logger(DoctorsController.name);
 
-  constructor(private readonly doctorsService: DoctorsService) {}
+  constructor(
+    private readonly doctorsService: DoctorsService,
+    private readonly specialistsService: SpecialistsService,
+    private readonly plansService: PlansService,
+  ) {}
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -54,9 +70,105 @@ export class DoctorsController {
   @Get()
   @ApiOperation({ summary: 'Get all doctors' })
   @ApiResponse({ status: 200, description: 'Doctors retrieved successfully' })
-  async findAll() {
+  @ApiQuery({ name: 'specialty', required: false, description: 'Specialty name' })
+  @ApiOkResponse({ type: [DoctorSummaryResponseDto], description: 'Doctors retrieved successfully' })
+  async findAll(@Query('specialty') specialty?: string): Promise<DoctorSummaryResponseDto[] | any> {
     this.logger.log('Getting all doctors');
+
+    if (specialty) {
+      const resolvedSpecialty = await this.specialistsService.findByName(specialty.trim());
+      if (!resolvedSpecialty) {
+        return [];
+      }
+
+      const doctors = await this.doctorsService.findBySpecialtyId(resolvedSpecialty.id);
+      return doctors.map((doctor: any) => ({
+        doctorId: doctor.id,
+        name: doctor.name,
+        specialtyId: resolvedSpecialty.id,
+        specialtyName: resolvedSpecialty.name,
+        phone: doctor.phone,
+        status: doctor.status,
+      }));
+    }
+
     return this.doctorsService.findAll();
+  }
+
+  @Get('search')
+  @ApiOperation({ summary: 'Search doctors by name' })
+  @ApiQuery({ name: 'name', required: true, description: 'Doctor name keyword' })
+  @ApiOkResponse({ type: [DoctorSummaryResponseDto], description: 'Doctors searched successfully' })
+  async searchByName(@Query('name') name?: string): Promise<DoctorSummaryResponseDto[]> {
+    if (!name || !name.trim()) {
+      throw new BadRequestException('name query parameter is required');
+    }
+
+    const doctors = await this.doctorsService.searchByName(name.trim());
+    return doctors.map((doctor: any) => ({
+      doctorId: doctor.id,
+      name: doctor.name,
+      specialtyId: doctor.specialtyId?.id ?? doctor.specialtyId,
+      specialtyName: doctor.specialtyId?.name ?? null,
+      phone: doctor.phone,
+      status: doctor.status,
+    }));
+  }
+
+  @Get(':doctorId/plans')
+  @ApiOperation({ summary: 'Get plan by doctor ID and date' })
+  @ApiParam({ name: 'doctorId', description: 'Doctor ID' })
+  @ApiQuery({ name: 'date', required: true, description: 'Date in YYYY-MM-DD format' })
+  @ApiOkResponse({ type: DoctorPlanResponseDto, description: 'Plan retrieved successfully' })
+  async findPlanByDoctorAndDate(
+    @Param('doctorId') doctorId: string,
+    @Query('date') date?: string,
+  ): Promise<DoctorPlanResponseDto> {
+    if (!date || !date.trim()) {
+      throw new BadRequestException('date query parameter is required');
+    }
+
+    const plan = await this.plansService.findByDateAndDoctor(date.trim(), doctorId);
+    if (!plan) {
+      throw new NotFoundException('Plan not found');
+    }
+
+    return {
+      planId: plan.id,
+      doctorId,
+      date: new Date(plan.date).toISOString().split('T')[0],
+      timeSlots: plan.timeSlots.map((slot: any) => slot.time),
+    };
+  }
+
+  @Get(':doctorId/available-slots')
+  @ApiOperation({ summary: 'Get available slots by doctor ID and date' })
+  @ApiParam({ name: 'doctorId', description: 'Doctor ID' })
+  @ApiQuery({ name: 'date', required: true, description: 'Date in YYYY-MM-DD format' })
+  @ApiOkResponse({ type: DoctorAvailableSlotsResponseDto, description: 'Available slots retrieved successfully' })
+  async getAvailableSlotsByDoctorAndDate(
+    @Param('doctorId') doctorId: string,
+    @Query('date') date?: string,
+  ): Promise<DoctorAvailableSlotsResponseDto> {
+    if (!date || !date.trim()) {
+      throw new BadRequestException('date query parameter is required');
+    }
+
+    const plan = await this.plansService.findByDateAndDoctor(date.trim(), doctorId);
+    if (!plan) {
+      throw new NotFoundException('Plan not found');
+    }
+
+    const availableSlots = plan.timeSlots
+      .filter((slot: any) => !slot.isBooked)
+      .map((slot: any) => slot.time);
+
+    return {
+      doctorId,
+      date: new Date(plan.date).toISOString().split('T')[0],
+      planId: plan.id,
+      availableSlots,
+    };
   }
 
   @Get(':id')
