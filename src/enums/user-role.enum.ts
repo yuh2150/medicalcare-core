@@ -7,4 +7,3 @@ export enum UserRole {
   DOCTOR = 'doctor',
   CUSTOMER = 'customer',
 }
-

@@ -1,3 +1,5 @@
+import { Doctor, DoctorSchema } from '../doctors/schemas/doctor.schema';
+import { User, UserSchema } from '../users/schemas/user.schema';
 import { Module, forwardRef } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AppointmentsService } from './appointments.service';
@@ -9,7 +11,12 @@ import { PlansModule } from '../plans/plans.module';
 
 @Module({
   imports: [
-    MongooseModule.forFeature([{ name: Appointment.name, schema: AppointmentSchema }]),
+    MongooseModule.forFeature([
+      { name: Doctor.name, schema: DoctorSchema },
+      { name: User.name, schema: UserSchema },
+
+      { name: Appointment.name, schema: AppointmentSchema },
+    ]),
     AuthModule,
     forwardRef(() => PlansModule),
   ],

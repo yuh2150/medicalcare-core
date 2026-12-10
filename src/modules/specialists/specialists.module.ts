@@ -9,7 +9,9 @@ import { AuthModule } from '../auth/auth.module';
 
 @Module({
   imports: [
-    MongooseModule.forFeature([{ name: Specialist.name, schema: SpecialistSchema }]),
+    MongooseModule.forFeature([
+      { name: Specialist.name, schema: SpecialistSchema },
+    ]),
     AuthModule,
   ],
   controllers: [SpecialistsController, SpecialtiesController],

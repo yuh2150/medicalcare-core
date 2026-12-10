@@ -1,9 +1,31 @@
-import { Injectable, NotFoundException, ConflictException, BadRequestException, Logger, Inject, forwardRef } from '@nestjs/common';
+import { assertFutureSlot, dateOnly } from '../../common/utils/booking-time';
+import { CollectionQueryDto } from '../../common/dto/collection-query.dto';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Inject,
+  forwardRef,
+} from '@nestjs/common';
+import { InjectConnection } from '@nestjs/mongoose';
+import { Connection, Types } from 'mongoose';
 import { AppointmentsRepository } from './repositories/appointments.repository';
-import { CreateAppointmentDto, UpdateAppointmentDto, ConfirmAppointmentDto } from './dto';
+import {
+  CreateAppointmentDto,
+  UpdateAppointmentDto,
+  ConfirmAppointmentDto,
+  AppointmentCreatedResponseDto,
+  AppointmentDetailResponseDto,
+} from './dto';
 import { AppointmentDocument } from './schemas/appointment.schema';
+import { AppointmentReadModel } from './interfaces/appointment-read.interface';
 import { AppointmentStatus } from '../../enums/appointment-status.enum';
 import { PlansService } from '../plans/plans.service';
+import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
+import { UserRole } from '../../enums/user-role.enum';
 
 @Injectable()
 export class AppointmentsService {
@@ -13,211 +35,490 @@ export class AppointmentsService {
     private readonly appointmentsRepository: AppointmentsRepository,
     @Inject(forwardRef(() => PlansService))
     private readonly plansService: PlansService,
+    @InjectConnection() private readonly connection: Connection,
   ) {}
 
-  async create(createDto: CreateAppointmentDto): Promise<AppointmentDocument> {
-    this.logger.log(`Creating appointment for customer: ${createDto.customerId}`);
+  private getReferenceId(value: unknown): string | undefined {
+    if (value instanceof Types.ObjectId) {
+      return value.toString();
+    }
+    if (typeof value === 'string') {
+      return value;
+    }
+    if (typeof value === 'object' && value !== null && '_id' in value) {
+      return this.getReferenceId(value._id);
+    }
+    return undefined;
+  }
 
-    // Kiểm tra xung đột lịch hẹn
-    const appointmentDate = new Date(createDto.date);
-    const conflictingAppointments = await this.appointmentsRepository.findConflicting(
-      createDto.doctorId,
-      appointmentDate,
-      createDto.timeSlot
+  private assertCustomerOwnership(
+    appointment: { customerId: unknown },
+    actor: AuthenticatedUser,
+  ): void {
+    if (actor.role === UserRole.ADMIN) {
+      return;
+    }
+
+    if (this.getReferenceId(appointment.customerId) !== actor.id) {
+      throw new ForbiddenException(
+        'You do not have permission to access this appointment',
+      );
+    }
+  }
+
+  private toDateOnly(value: string | Date): Date {
+    return new Date(dateOnly(value));
+  }
+
+  private isSlotReserved(status: AppointmentStatus): boolean {
+    return (
+      status === AppointmentStatus.PENDING ||
+      status === AppointmentStatus.CONFIRMED ||
+      status === AppointmentStatus.IN_PROGRESS
     );
+  }
+
+  private async reserveAppointmentSlot(
+    planId: string | undefined,
+    doctorId: string,
+    date: Date,
+    timeSlot: string,
+    customerId: string,
+    session: import('mongoose').ClientSession,
+  ): Promise<void> {
+    if (!planId) throw new BadRequestException('A matching plan is required');
+    await this.plansService.assertSlotMatchesAppointment(
+      planId,
+      doctorId,
+      date,
+      timeSlot,
+      session,
+    );
+    await this.plansService.bookTimeSlot(planId, timeSlot, customerId, session);
+  }
+
+  private toCreatedResponseDto(
+    appointment: AppointmentDocument,
+  ): AppointmentCreatedResponseDto {
+    return {
+      id: appointment._id.toString(),
+      doctorId: appointment.doctorId.toString(),
+      customerId: appointment.customerId.toString(),
+      planId: appointment.planId?.toString() ?? null,
+      timeSlot: appointment.timeSlot,
+      date: appointment.date.toISOString().split('T')[0],
+      reason: appointment.reason || null,
+      status: appointment.status,
+      notes: appointment.notes || null,
+      createdAt: appointment.createdAt,
+      updatedAt: appointment.updatedAt,
+    };
+  }
+
+  private toDetailResponseDto(
+    appointment: AppointmentReadModel,
+  ): AppointmentDetailResponseDto {
+    return {
+      cancelReason: appointment.cancelReason,
+      diagnosis: appointment.diagnosis,
+      prescription: appointment.prescription,
+      fee: appointment.fee,
+      _id: appointment._id.toString(),
+      doctorId: {
+        _id: this.getReferenceId(appointment.doctorId) ?? '',
+        name:
+          appointment.doctorId !== null &&
+          typeof appointment.doctorId === 'object' &&
+          'name' in appointment.doctorId
+            ? (appointment.doctorId.name ?? '')
+            : '',
+        academicTitle:
+          appointment.doctorId !== null &&
+          typeof appointment.doctorId === 'object' &&
+          'academicTitle' in appointment.doctorId
+            ? (appointment.doctorId.academicTitle ?? null)
+            : null,
+      },
+      customerId: {
+        _id: this.getReferenceId(appointment.customerId) ?? '',
+        name:
+          appointment.customerId !== null &&
+          typeof appointment.customerId === 'object' &&
+          'name' in appointment.customerId
+            ? (appointment.customerId.name ?? '')
+            : '',
+        email:
+          appointment.customerId !== null &&
+          typeof appointment.customerId === 'object' &&
+          'email' in appointment.customerId
+            ? (appointment.customerId.email ?? '')
+            : '',
+        phone:
+          appointment.customerId !== null &&
+          typeof appointment.customerId === 'object' &&
+          'phone' in appointment.customerId
+            ? (appointment.customerId.phone ?? '')
+            : '',
+      },
+      planId: appointment.planId
+        ? {
+            _id: this.getReferenceId(appointment.planId) ?? '',
+            date:
+              typeof appointment.planId === 'object' &&
+              'date' in appointment.planId
+                ? (appointment.planId.date ?? appointment.date)
+                : appointment.date,
+            timeSlots:
+              typeof appointment.planId === 'object' &&
+              'timeSlots' in appointment.planId
+                ? (appointment.planId.timeSlots ?? []).map((slot) => ({
+                    time: slot.time,
+                    isBooked: slot.isBooked,
+                  }))
+                : [],
+          }
+        : null,
+      timeSlot: appointment.timeSlot,
+      date: appointment.date,
+      reason: appointment.reason || null,
+      status: appointment.status,
+      notes: appointment.notes || null,
+      createdAt: appointment.createdAt,
+      updatedAt: appointment.updatedAt,
+    };
+  }
+
+  async findPage(query: CollectionQueryDto) {
+    const page = await this.appointmentsRepository.findPage(query);
+    return {
+      ...page,
+      data: page.data.map((item) =>
+        this.toDetailResponseDto(item as unknown as AppointmentReadModel),
+      ),
+    };
+  }
+
+  async create(
+    createDto: CreateAppointmentDto,
+    actor: AuthenticatedUser,
+  ): Promise<AppointmentCreatedResponseDto> {
+    const customerId =
+      actor.role === UserRole.ADMIN ? createDto.customerId : actor.id;
+    if (!customerId) {
+      throw new BadRequestException(
+        'Customer ID is required for admin-created appointments',
+      );
+    }
+
+    assertFutureSlot(createDto.date, createDto.timeSlot);
+    const appointmentDate = this.toDateOnly(createDto.date);
+    const appointmentDto: CreateAppointmentDto = {
+      ...createDto,
+      customerId,
+      date: appointmentDate.toISOString().slice(0, 10),
+    };
+    this.logger.log('Creating appointment');
+
+    // Fast-path conflict check; the unique index remains the authoritative guard.
+    const conflictingAppointments =
+      await this.appointmentsRepository.findConflicting(
+        appointmentDto.doctorId,
+        appointmentDate,
+        appointmentDto.timeSlot,
+      );
 
     if (conflictingAppointments.length > 0) {
       throw new ConflictException('Time slot is already booked');
     }
 
-    // Nếu có planId, cập nhật plan để đánh dấu time slot đã được book
-    if (createDto.planId) {
-      try {
-        await this.plansService.bookTimeSlot(
-          createDto.planId,
-          createDto.timeSlot,
-          createDto.customerId
+    const session = await this.connection.startSession();
+    let appointment: AppointmentDocument | undefined;
+    try {
+      await session.withTransaction(async () => {
+        await this.appointmentsRepository.assertReferences(
+          appointmentDto.doctorId,
+          customerId,
+          session,
         );
-      } catch (error) {
-        this.logger.error(`Failed to book time slot in plan: ${error.message}`);
-        throw error;
+        await this.reserveAppointmentSlot(
+          appointmentDto.planId,
+          appointmentDto.doctorId,
+          appointmentDate,
+          appointmentDto.timeSlot,
+          customerId,
+          session,
+        );
+        appointment = await this.appointmentsRepository.create(
+          appointmentDto,
+          session,
+        );
+      });
+    } catch (error: unknown) {
+      if (this.isDuplicateKeyError(error)) {
+        throw new ConflictException('Time slot is already booked');
       }
+      throw error;
+    } finally {
+      await session.endSession();
     }
 
-    const appointment = await this.appointmentsRepository.create(createDto);
+    if (!appointment) {
+      throw new ConflictException('Appointment could not be created');
+    }
     this.logger.log(`Successfully created appointment: ${appointment.id}`);
-    return appointment;
+    return this.toCreatedResponseDto(appointment);
   }
 
-  async findAll(): Promise<AppointmentDocument[]> {
+  private isDuplicateKeyError(error: unknown): boolean {
+    return (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error as { code?: unknown }).code === 11000
+    );
+  }
+
+  async findAll(): Promise<AppointmentDetailResponseDto[]> {
     this.logger.log('Finding all appointments');
     const appointments = await this.appointmentsRepository.findAll();
     this.logger.log(`Found ${appointments.length} appointments`);
-    return appointments;
+    return appointments.map((apt) => this.toDetailResponseDto(apt));
   }
 
-  async findById(id: string): Promise<AppointmentDocument> {
+  async findById(id: string): Promise<AppointmentDetailResponseDto> {
     this.logger.log(`Finding appointment by ID: ${id}`);
     const appointment = await this.appointmentsRepository.findById(id);
-    
+
     if (!appointment) {
       throw new NotFoundException('Appointment not found');
     }
 
     this.logger.log(`Successfully found appointment: ${id}`);
-    return appointment;
+    return this.toDetailResponseDto(appointment);
   }
 
-  async findByDoctorId(doctorId: string): Promise<AppointmentDocument[]> {
-    this.logger.log(`Finding appointments for doctor: ${doctorId}`);
-    const appointments = await this.appointmentsRepository.findByDoctorId(doctorId);
-    this.logger.log(`Found ${appointments.length} appointments for doctor: ${doctorId}`);
-    return appointments;
-  }
-
-  async findByCustomerId(customerId: string): Promise<AppointmentDocument[]> {
-    this.logger.log(`Finding appointments for customer: ${customerId}`);
-    const appointments = await this.appointmentsRepository.findByCustomerId(customerId);
-    this.logger.log(`Found ${appointments.length} appointments for customer: ${customerId}`);
-    return appointments;
-  }
-
-  async findByStatus(status: AppointmentStatus): Promise<AppointmentDocument[]> {
-    this.logger.log(`Finding appointments with status: ${status}`);
-    const appointments = await this.appointmentsRepository.findByStatus(status);
-    this.logger.log(`Found ${appointments.length} appointments with status: ${status}`);
-    return appointments;
-  }
-
-  async findByDateRange(startDate: string, endDate: string): Promise<AppointmentDocument[]> {
-    this.logger.log(`Finding appointments between ${startDate} and ${endDate}`);
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-    const appointments = await this.appointmentsRepository.findByDateRange(start, end);
-    this.logger.log(`Found ${appointments.length} appointments in date range`);
-    return appointments;
-  }
-
-  async update(id: string, updateDto: UpdateAppointmentDto): Promise<AppointmentDocument> {
-    this.logger.log(`Updating appointment: ${id}`);
-
-    const existingAppointment = await this.appointmentsRepository.findById(id);
-    if (!existingAppointment) {
-      throw new NotFoundException('Appointment not found');
-    }
-
-    // Nếu thay đổi ngày hoặc time slot, kiểm tra xung đột
-    if (updateDto.date || updateDto.timeSlot || updateDto.doctorId) {
-      const checkDate = updateDto.date ? new Date(updateDto.date) : existingAppointment.date;
-      const checkTimeSlot = updateDto.timeSlot || existingAppointment.timeSlot;
-      const checkDoctorId = updateDto.doctorId || existingAppointment.doctorId.toString();
-
-      const conflictingAppointments = await this.appointmentsRepository.findConflicting(
-        checkDoctorId,
-        checkDate,
-        checkTimeSlot
-      );
-
-      // Loại bỏ appointment hiện tại khỏi danh sách xung đột
-      const otherConflicts = conflictingAppointments.filter(apt => apt.id !== id);
-      if (otherConflicts.length > 0) {
-        throw new ConflictException('Time slot is already booked');
-      }
-    }
-
-    const updatedAppointment = await this.appointmentsRepository.update(id, updateDto);
-    this.logger.log(`Successfully updated appointment: ${id}`);
-    return updatedAppointment!;
-  }
-
-  async confirmAppointment(id: string, confirmDto: ConfirmAppointmentDto): Promise<AppointmentDocument> {
-    this.logger.log(`Confirming appointment: ${id} with status: ${confirmDto.status}`);
-
-    const existingAppointment = await this.appointmentsRepository.findById(id);
-    if (!existingAppointment) {
-      throw new NotFoundException('Appointment not found');
-    }
-
-    // Validate status transition
-    if (confirmDto.status === AppointmentStatus.CONFIRMED && existingAppointment.status !== AppointmentStatus.PENDING) {
-      throw new BadRequestException('Only pending appointments can be confirmed');
-    }
-
-    const updateData: UpdateAppointmentDto = {
-      status: confirmDto.status,
-    };
-
-    if (confirmDto.notes) {
-      updateData.notes = confirmDto.notes;
-    }
-
-    const updatedAppointment = await this.appointmentsRepository.update(id, updateData);
-    this.logger.log(`Successfully updated appointment status to: ${confirmDto.status}`);
-    return updatedAppointment!;
-  }
-
-  async cancelAppointment(id: string, reason?: string): Promise<AppointmentDocument> {
-    this.logger.log(`Canceling appointment: ${id}`);
-
-    const existingAppointment = await this.appointmentsRepository.findById(id);
-    if (!existingAppointment) {
-      throw new NotFoundException('Appointment not found');
-    }
-
-    if (existingAppointment.status === AppointmentStatus.COMPLETED) {
-      throw new BadRequestException('Cannot cancel completed appointment');
-    }
-
-    // Nếu có planId, hủy booking trong plan
-    if (existingAppointment.planId) {
-      try {
-        await this.plansService.cancelBooking(
-          existingAppointment.planId.toString(),
-          existingAppointment.timeSlot,
-          existingAppointment.customerId.toString()
-        );
-      } catch (error) {
-        this.logger.warn(`Failed to cancel booking in plan: ${error.message}`);
-        // Không throw error ở đây để vẫn có thể hủy appointment
-      }
-    }
-
-    const updateData: UpdateAppointmentDto = {
-      status: AppointmentStatus.CANCELLED,
-    };
-
-    if (reason) {
-      updateData.notes = `Cancelled: ${reason}`;
-    }
-
-    const updatedAppointment = await this.appointmentsRepository.update(id, updateData);
-    this.logger.log(`Successfully cancelled appointment: ${id}`);
-    return updatedAppointment!;
-  }
-
-  async delete(id: string): Promise<void> {
-    this.logger.log(`Deleting appointment: ${id}`);
-
+  async findByIdForActor(
+    id: string,
+    actor: AuthenticatedUser,
+  ): Promise<AppointmentDetailResponseDto> {
     const appointment = await this.appointmentsRepository.findById(id);
     if (!appointment) {
       throw new NotFoundException('Appointment not found');
     }
+    this.assertCustomerOwnership(appointment, actor);
+    return this.toDetailResponseDto(appointment);
+  }
 
-    // Nếu appointment chưa hoàn thành và có planId, hủy booking trong plan
-    if (appointment.status !== AppointmentStatus.COMPLETED && appointment.planId) {
-      try {
-        await this.plansService.cancelBooking(
-          appointment.planId.toString(),
-          appointment.timeSlot,
-          appointment.customerId.toString()
-        );
-      } catch (error) {
-        this.logger.warn(`Failed to cancel booking in plan during deletion: ${error.message}`);
-      }
+  async findByDoctorId(
+    doctorId: string,
+  ): Promise<AppointmentDetailResponseDto[]> {
+    this.logger.log(`Finding appointments for doctor: ${doctorId}`);
+    const appointments =
+      await this.appointmentsRepository.findByDoctorId(doctorId);
+    this.logger.log(
+      `Found ${appointments.length} appointments for doctor: ${doctorId}`,
+    );
+    return appointments.map((apt) => this.toDetailResponseDto(apt));
+  }
+
+  async findByCustomerId(
+    customerId: string,
+  ): Promise<AppointmentDetailResponseDto[]> {
+    this.logger.log(`Finding appointments for customer: ${customerId}`);
+    const appointments =
+      await this.appointmentsRepository.findByCustomerId(customerId);
+    this.logger.log(
+      `Found ${appointments.length} appointments for customer: ${customerId}`,
+    );
+    return appointments.map((apt) => this.toDetailResponseDto(apt));
+  }
+
+  async findByCustomerIdForActor(
+    customerId: string,
+    actor: AuthenticatedUser,
+    query: CollectionQueryDto,
+  ) {
+    if (actor.role !== UserRole.ADMIN && actor.id !== customerId) {
+      throw new ForbiddenException('You can only view your own appointments');
     }
+    query.customerId = customerId;
+    return this.findPage(query);
+  }
 
-    await this.appointmentsRepository.delete(id);
-    this.logger.log(`Successfully deleted appointment: ${id}`);
+  async findByStatus(
+    status: AppointmentStatus,
+  ): Promise<AppointmentDetailResponseDto[]> {
+    this.logger.log(`Finding appointments with status: ${status}`);
+    const appointments = await this.appointmentsRepository.findByStatus(status);
+    this.logger.log(
+      `Found ${appointments.length} appointments with status: ${status}`,
+    );
+    return appointments.map((apt) => this.toDetailResponseDto(apt));
+  }
+
+  async findByDateRange(
+    startDate: string,
+    endDate: string,
+  ): Promise<AppointmentDetailResponseDto[]> {
+    this.logger.log(`Finding appointments between ${startDate} and ${endDate}`);
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    const appointments = await this.appointmentsRepository.findByDateRange(
+      start,
+      end,
+    );
+    this.logger.log(`Found ${appointments.length} appointments in date range`);
+    return appointments.map((apt) => this.toDetailResponseDto(apt));
+  }
+
+  private assertTransition(
+    current: AppointmentStatus,
+    next: AppointmentStatus,
+  ): void {
+    const allowed: Record<AppointmentStatus, AppointmentStatus[]> = {
+      pending: [AppointmentStatus.CONFIRMED, AppointmentStatus.CANCELLED],
+      confirmed: [
+        AppointmentStatus.IN_PROGRESS,
+        AppointmentStatus.COMPLETED,
+        AppointmentStatus.CANCELLED,
+        AppointmentStatus.NO_SHOW,
+      ],
+      'in-progress': [AppointmentStatus.COMPLETED, AppointmentStatus.CANCELLED],
+      completed: [],
+      cancelled: [],
+      'no-show': [],
+    };
+    if (current !== next && !allowed[current].includes(next))
+      throw new BadRequestException('Invalid appointment status transition');
+  }
+
+  async update(
+    id: string,
+    dto: UpdateAppointmentDto,
+    actor?: AuthenticatedUser,
+  ): Promise<AppointmentDocument> {
+    const session = await this.connection.startSession();
+    let result: AppointmentDocument | null = null;
+    try {
+      await session.withTransaction(async () => {
+        const existing = await this.appointmentsRepository.findByIdForMutation(
+          id,
+          session,
+        );
+        if (!existing) throw new NotFoundException('Appointment not found');
+        if (actor) {
+          this.assertCustomerOwnership(existing, actor);
+          if (!this.isSlotReserved(existing.status))
+            throw new BadRequestException(
+              'Only active appointments can be cancelled',
+            );
+        }
+        const doctorId = dto.doctorId ?? this.getReferenceId(existing.doctorId);
+        const customerId =
+          dto.customerId ?? this.getReferenceId(existing.customerId);
+        const planId = dto.planId ?? this.getReferenceId(existing.planId);
+        if (!doctorId || !customerId)
+          throw new BadRequestException('Appointment has invalid references');
+        const date = this.toDateOnly(dto.date ?? existing.date);
+        const timeSlot = dto.timeSlot ?? existing.timeSlot;
+        const status = dto.status ?? existing.status;
+        this.assertTransition(existing.status, status);
+        const moved =
+          doctorId !== this.getReferenceId(existing.doctorId) ||
+          customerId !== this.getReferenceId(existing.customerId) ||
+          planId !== this.getReferenceId(existing.planId) ||
+          date.getTime() !== this.toDateOnly(existing.date).getTime() ||
+          timeSlot !== existing.timeSlot;
+        const wasReserved =
+          Boolean(existing.planId) && this.isSlotReserved(existing.status);
+        const willReserve = this.isSlotReserved(status);
+        if (moved && !this.isSlotReserved(existing.status))
+          throw new BadRequestException(
+            'Historical appointments cannot be rescheduled',
+          );
+        if (moved && willReserve) assertFutureSlot(date, timeSlot);
+        if (willReserve && (moved || !wasReserved))
+          await this.appointmentsRepository.assertReferences(
+            doctorId,
+            customerId,
+            session,
+          );
+        if (wasReserved && (moved || !willReserve))
+          await this.plansService.cancelBooking(
+            existing.planId!.toString(),
+            existing.timeSlot,
+            this.getReferenceId(existing.customerId)!,
+            session,
+          );
+        if (willReserve && (moved || !wasReserved))
+          await this.reserveAppointmentSlot(
+            planId,
+            doctorId,
+            date,
+            timeSlot,
+            customerId,
+            session,
+          );
+        result = await this.appointmentsRepository.update(
+          id,
+          { ...dto, ...(dto.date ? { date: dateOnly(date) } : {}) },
+          session,
+        );
+      });
+    } catch (error: unknown) {
+      if (this.isDuplicateKeyError(error))
+        throw new ConflictException('Time slot is already booked');
+      throw error;
+    } finally {
+      await session.endSession();
+    }
+    if (!result) throw new NotFoundException('Appointment not found');
+    return result;
+  }
+
+  confirmAppointment(
+    id: string,
+    dto: ConfirmAppointmentDto,
+  ): Promise<AppointmentDocument> {
+    return this.update(id, dto);
+  }
+
+  cancelAppointment(
+    id: string,
+    actor: AuthenticatedUser,
+    reason?: string,
+  ): Promise<AppointmentDocument> {
+    return this.update(
+      id,
+      {
+        status: AppointmentStatus.CANCELLED,
+        ...(reason ? { cancelReason: reason } : {}),
+      },
+      actor,
+    );
+  }
+
+  async delete(id: string): Promise<void> {
+    const session = await this.connection.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const existing = await this.appointmentsRepository.findByIdForMutation(
+          id,
+          session,
+        );
+        if (!existing) throw new NotFoundException('Appointment not found');
+        if (existing.planId && this.isSlotReserved(existing.status))
+          await this.plansService.cancelBooking(
+            existing.planId.toString(),
+            existing.timeSlot,
+            existing.customerId.toString(),
+            session,
+          );
+        await this.appointmentsRepository.delete(id, session);
+      });
+    } finally {
+      await session.endSession();
+    }
   }
 
   async count(): Promise<number> {
@@ -231,15 +532,16 @@ export class AppointmentsService {
     cancelled: number;
     completed: number;
   }> {
-    const [total, pending, confirmed, cancelled, completed] = await Promise.all([
-      this.appointmentsRepository.count(),
-      this.appointmentsRepository.countByStatus(AppointmentStatus.PENDING),
-      this.appointmentsRepository.countByStatus(AppointmentStatus.CONFIRMED),
-      this.appointmentsRepository.countByStatus(AppointmentStatus.CANCELLED),
-      this.appointmentsRepository.countByStatus(AppointmentStatus.COMPLETED),
-    ]);
+    const [total, pending, confirmed, cancelled, completed] = await Promise.all(
+      [
+        this.appointmentsRepository.count(),
+        this.appointmentsRepository.countByStatus(AppointmentStatus.PENDING),
+        this.appointmentsRepository.countByStatus(AppointmentStatus.CONFIRMED),
+        this.appointmentsRepository.countByStatus(AppointmentStatus.CANCELLED),
+        this.appointmentsRepository.countByStatus(AppointmentStatus.COMPLETED),
+      ],
+    );
 
     return { total, pending, confirmed, cancelled, completed };
   }
 }
-

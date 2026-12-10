@@ -1,6 +1,8 @@
+import { randomUUID } from 'crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as jwt from 'jsonwebtoken';
+import { SignOptions } from 'jsonwebtoken';
 
 /**
  * Production-ready JWT utility service
@@ -9,8 +11,13 @@ import * as jwt from 'jsonwebtoken';
 
 // JWT configuration constants
 const DEFAULT_ACCESS_TOKEN_EXPIRES_IN = '15m'; // Short-lived access tokens
-const DEFAULT_REFRESH_TOKEN_EXPIRES_IN = '7d';  // Long-lived refresh tokens
-const FORBIDDEN_SECRETS = ['default_secret', 'default_refresh_secret', 'secret', 'jwt_secret'];
+const DEFAULT_REFRESH_TOKEN_EXPIRES_IN = '7d'; // Long-lived refresh tokens
+const FORBIDDEN_SECRETS = [
+  'default_secret',
+  'default_refresh_secret',
+  'secret',
+  'jwt_secret',
+];
 
 export interface JwtPayload {
   sub: string;
@@ -39,23 +46,22 @@ export class JwtUtilService {
   signAccessToken(payload: JwtPayload): string {
     try {
       const secret = this.getAccessSecret();
-      const expiresIn = this.configService.get<string>('JWT_ACCESS_EXPIRES_IN') || DEFAULT_ACCESS_TOKEN_EXPIRES_IN;
+      const expiresIn =
+        this.configService.get<string>('JWT_ACCESS_EXPIRES_IN') ||
+        DEFAULT_ACCESS_TOKEN_EXPIRES_IN;
 
-      const token = jwt.sign(
-        { ...payload },
-        secret,
-        {
-          expiresIn: expiresIn as any,
-          issuer: 'medicalcare-api',
-          audience: 'medicalcare-client',
-        }
-      );
+      const token = jwt.sign({ ...payload }, secret, {
+        expiresIn: expiresIn as SignOptions['expiresIn'],
+        issuer: 'medicalcare-api',
+        audience: 'medicalcare-client',
+      });
 
       this.logger.debug(`Access token signed for user: ${payload.sub}`);
       return token;
-    } catch (error) {
-      this.logger.error(`Access token signing failed: ${error.message}`);
-      throw new Error(`Failed to sign access token: ${error.message}`);
+    } catch (error: unknown) {
+      const message = this.getErrorMessage(error);
+      this.logger.error(`Access token signing failed: ${message}`);
+      throw new Error(`Failed to sign access token: ${message}`);
     }
   }
 
@@ -68,23 +74,27 @@ export class JwtUtilService {
   signRefreshToken(payload: JwtPayload): string {
     try {
       const secret = this.getRefreshSecret();
-      const expiresIn = this.configService.get<string>('JWT_REFRESH_EXPIRES_IN') || DEFAULT_REFRESH_TOKEN_EXPIRES_IN;
+      const expiresIn =
+        this.configService.get<string>('JWT_REFRESH_EXPIRES_IN') ||
+        DEFAULT_REFRESH_TOKEN_EXPIRES_IN;
 
       const token = jwt.sign(
-        { sub: payload.sub, email: payload.email }, // Refresh token contains minimal data
+        { sub: payload.sub, email: payload.email, tokenUse: 'refresh' },
         secret,
         {
-          expiresIn: expiresIn as any,
+          expiresIn: expiresIn as SignOptions['expiresIn'],
+          jwtid: randomUUID(),
           issuer: 'medicalcare-api',
           audience: 'medicalcare-client',
-        }
+        },
       );
 
       this.logger.debug(`Refresh token signed for user: ${payload.sub}`);
       return token;
-    } catch (error) {
-      this.logger.error(`Refresh token signing failed: ${error.message}`);
-      throw new Error(`Failed to sign refresh token: ${error.message}`);
+    } catch (error: unknown) {
+      const message = this.getErrorMessage(error);
+      this.logger.error(`Refresh token signing failed: ${message}`);
+      throw new Error(`Failed to sign refresh token: ${message}`);
     }
   }
 
@@ -108,17 +118,18 @@ export class JwtUtilService {
 
       this.logger.debug(`Access token verified for user: ${decoded.sub}`);
       return decoded;
-    } catch (error) {
-      this.logger.warn(`Access token verification failed: ${error.message}`);
-      
+    } catch (error: unknown) {
+      const message = this.getErrorMessage(error);
+      this.logger.warn(`Access token verification failed: ${message}`);
+
       if (error instanceof jwt.TokenExpiredError) {
         throw new Error('Access token has expired');
       }
       if (error instanceof jwt.JsonWebTokenError) {
         throw new Error('Invalid access token');
       }
-      
-      throw new Error(`Access token verification failed: ${error.message}`);
+
+      throw new Error(`Access token verification failed: ${message}`);
     }
   }
 
@@ -142,17 +153,18 @@ export class JwtUtilService {
 
       this.logger.debug(`Refresh token verified for user: ${decoded.sub}`);
       return decoded;
-    } catch (error) {
-      this.logger.warn(`Refresh token verification failed: ${error.message}`);
-      
+    } catch (error: unknown) {
+      const message = this.getErrorMessage(error);
+      this.logger.warn(`Refresh token verification failed: ${message}`);
+
       if (error instanceof jwt.TokenExpiredError) {
         throw new Error('Refresh token has expired');
       }
       if (error instanceof jwt.JsonWebTokenError) {
         throw new Error('Invalid refresh token');
       }
-      
-      throw new Error(`Refresh token verification failed: ${error.message}`);
+
+      throw new Error(`Refresh token verification failed: ${message}`);
     }
   }
 
@@ -164,8 +176,8 @@ export class JwtUtilService {
   decodeToken(token: string): JwtPayload | null {
     try {
       return jwt.decode(token) as JwtPayload;
-    } catch (error) {
-      this.logger.warn(`Token decode failed: ${error.message}`);
+    } catch (error: unknown) {
+      this.logger.warn(`Token decode failed: ${this.getErrorMessage(error)}`);
       return null;
     }
   }
@@ -178,7 +190,7 @@ export class JwtUtilService {
    */
   private getAccessSecret(): string {
     const secret = this.configService.get<string>('JWT_ACCESS_SECRET');
-    
+
     if (!secret) {
       throw new Error('JWT_ACCESS_SECRET must be set in environment variables');
     }
@@ -202,9 +214,11 @@ export class JwtUtilService {
    */
   private getRefreshSecret(): string {
     const secret = this.configService.get<string>('JWT_REFRESH_SECRET');
-    
+
     if (!secret) {
-      throw new Error('JWT_REFRESH_SECRET must be set in environment variables');
+      throw new Error(
+        'JWT_REFRESH_SECRET must be set in environment variables',
+      );
     }
 
     if (FORBIDDEN_SECRETS.includes(secret.toLowerCase())) {
@@ -227,19 +241,28 @@ export class JwtUtilService {
     try {
       this.getAccessSecret();
       this.getRefreshSecret();
-      
+
       // Validate that access and refresh secrets are different
       const accessSecret = this.configService.get<string>('JWT_ACCESS_SECRET');
-      const refreshSecret = this.configService.get<string>('JWT_REFRESH_SECRET');
-      
+      const refreshSecret =
+        this.configService.get<string>('JWT_REFRESH_SECRET');
+
       if (accessSecret === refreshSecret) {
-        throw new Error('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different');
+        throw new Error(
+          'JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different',
+        );
       }
 
       this.logger.log('JWT configuration validated successfully');
-    } catch (error) {
-      this.logger.error(`JWT configuration validation failed: ${error.message}`);
+    } catch (error: unknown) {
+      this.logger.error(
+        `JWT configuration validation failed: ${this.getErrorMessage(error)}`,
+      );
       throw error;
     }
+  }
+
+  private getErrorMessage(error: unknown): string {
+    return error instanceof Error ? error.message : 'Unknown error';
   }
 }

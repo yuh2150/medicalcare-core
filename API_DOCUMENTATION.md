@@ -5,7 +5,7 @@
 Module Authentication hoàn chỉnh cho ứng dụng Medical Care sử dụng NestJS + TypeScript + MongoDB với các tính năng:
 
 - ✅ Đăng ký tài khoản (Register)
-- ✅ Đăng nhập (Login) 
+- ✅ Đăng nhập (Login)
 - ✅ Refresh Token
 - ✅ Đăng xuất (Logout)
 - ✅ Bảo vệ routes với JWT
@@ -16,15 +16,19 @@ Module Authentication hoàn chỉnh cho ứng dụng Medical Care sử dụng Ne
 ## 🛠️ Cài đặt và Chạy
 
 ### 1. Cài đặt dependencies
+
 ```bash
 npm install
 ```
 
 ### 2. Cấu hình môi trường
-File `.env` đã được tạo với các biến cần thiết:
+
+Tạo `.env` từ `.env.example` và cung cấp secrets qua secret manager trong production:
+
 ```env
 # Database
 MONGO_URI=mongodb://localhost:27017/medicalcare
+REDIS_URL=redis://localhost:6379
 
 # JWT Secrets
 JWT_ACCESS_SECRET=your_access_secret_key_change_this_in_production
@@ -36,15 +40,20 @@ JWT_REFRESH_EXPIRES_IN=7d
 
 # App Config
 PORT=3000
+CORS_ORIGINS=https://app.example.com
+TRUST_PROXY_HOPS=1
+REQUEST_BODY_LIMIT=1mb
 NODE_ENV=development
 ```
 
-**⚠️ Quan trọng**: Thay đổi JWT secrets trong production!
+Không đưa secrets thật vào source control. Production yêu cầu JWT secrets khác nhau, tối thiểu 32 ký tự, cùng `MONGO_URI`, `REDIS_URL` và CORS allowlist.
 
 ### 3. Khởi động MongoDB
+
 Đảm bảo MongoDB đang chạy trên cổng 27017 hoặc cập nhật `MONGO_URI` trong `.env`.
 
 ### 4. Chạy ứng dụng
+
 ```bash
 # Development mode
 npm run start:dev
@@ -56,27 +65,28 @@ npm run start:prod
 
 ## 📚 API Documentation
 
-Truy cập Swagger UI tại: http://localhost:3000/api/docs
+Swagger UI chỉ bật mặc định ngoài production. Trong production, chỉ bật khi `ENABLE_SWAGGER=true` và bảo vệ bằng network policy/gateway.
 
 ## 🔐 API Endpoints
 
 ### Authentication Routes
 
 #### 1. Đăng ký (Register)
+
 ```http
-POST /api/auth/register
+POST /api/v1/auth/register
 Content-Type: application/json
 
 {
   "name": "John Doe",
-  "email": "john@example.com", 
-  "password": "password123",
-  "role": "customer",  // optional: admin | doctor | customer
+  "email": "john@example.com",
+  "password": "a-strong-password-with-12-or-more-characters",
   "avatar": "avatar_url"  // optional
 }
 ```
 
 **Response:**
+
 ```json
 {
   "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
@@ -92,8 +102,9 @@ Content-Type: application/json
 ```
 
 #### 2. Đăng nhập (Login)
+
 ```http
-POST /api/auth/login
+POST /api/v1/auth/login
 Content-Type: application/json
 
 {
@@ -105,8 +116,9 @@ Content-Type: application/json
 **Response:** Giống như Register
 
 #### 3. Refresh Token
+
 ```http
-POST /api/auth/refresh
+POST /api/v1/auth/refresh
 Content-Type: application/json
 
 {
@@ -115,6 +127,7 @@ Content-Type: application/json
 ```
 
 **Response:**
+
 ```json
 {
   "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
@@ -122,12 +135,14 @@ Content-Type: application/json
 ```
 
 #### 4. Đăng xuất (Logout)
+
 ```http
-POST /api/auth/logout
+POST /api/v1/auth/logout
 Authorization: Bearer <access_token>
 ```
 
 **Response:**
+
 ```json
 {
   "message": "Logged out successfully"
@@ -135,16 +150,18 @@ Authorization: Bearer <access_token>
 ```
 
 #### 5. Lấy thông tin profile
+
 ```http
-GET /api/auth/profile
+GET /api/v1/auth/profile
 Authorization: Bearer <access_token>
 ```
 
 **Response:**
+
 ```json
 {
   "id": "64f123456789abcdef123456",
-  "name": "John Doe", 
+  "name": "John Doe",
   "email": "john@example.com",
   "role": "customer",
   "avatar": "avatar_url"
@@ -152,24 +169,29 @@ Authorization: Bearer <access_token>
 ```
 
 #### 6. Admin only endpoint (Ví dụ)
+
 ```http
-GET /api/auth/admin-only
+GET /api/v1/auth/admin-only
 Authorization: Bearer <access_token>
 ```
-*Chỉ user có role 'admin' mới truy cập được*
+
+_Chỉ user có role 'admin' mới truy cập được_
 
 ## 🛡️ Bảo mật
 
 ### JWT Authentication
+
 - **Access Token**: Hết hạn sau 1 giờ
 - **Refresh Token**: Hết hạn sau 7 ngày
 - Refresh token được lưu trong database
 
 ### Password Security
+
 - Mật khẩu được hash bằng bcryptjs với salt rounds = 12
 - Mật khẩu không bao giờ được trả về trong response
 
 ### Authorization
+
 - Sử dụng Guards để bảo vệ routes
 - Phân quyền theo role: admin, doctor, customer
 - Middleware authentication tự động
@@ -183,7 +205,7 @@ src/
 │   │   ├── login.dto.ts
 │   │   ├── register.dto.ts
 │   │   └── refresh-token.dto.ts
-│   ├── guards/                 # Authentication Guards  
+│   ├── guards/                 # Authentication Guards
 │   │   └── jwt-auth.guard.ts
 │   ├── interfaces/             # TypeScript interfaces
 │   │   └── auth.interface.ts
@@ -214,6 +236,7 @@ src/
 ## 📝 Sử dụng trong code
 
 ### Bảo vệ route với Authentication
+
 ```typescript
 @UseGuards(JwtAuthGuard)
 @Get('protected')
@@ -223,6 +246,7 @@ async protectedRoute(@GetUser() user: any) {
 ```
 
 ### Bảo vệ route với Role-based Authorization
+
 ```typescript
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.ADMIN)
@@ -233,6 +257,7 @@ async adminOnly(@GetUser() user: any) {
 ```
 
 ### Lấy thông tin user hiện tại
+
 ```typescript
 // Lấy toàn bộ user object
 async someMethod(@GetUser() user: any) {
@@ -250,29 +275,33 @@ async someMethod(@GetUser('id') userId: string) {
 ### Test với cURL
 
 #### Đăng ký:
+
 ```bash
-curl -X POST http://localhost:3000/api/auth/register \
+curl -X POST http://localhost:3000/api/v1/auth/register \
   -H "Content-Type: application/json" \
   -d '{
     "name": "Test User",
+    "email": "test@example.com",
+    "phone": "+84901234567",
+    "password": "password123456"
+  }'
+```
+
+#### Đăng nhập:
+
+```bash
+curl -X POST http://localhost:3000/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{
     "email": "test@example.com",
     "password": "password123"
   }'
 ```
 
-#### Đăng nhập:
-```bash
-curl -X POST http://localhost:3000/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{
-    "email": "test@example.com", 
-    "password": "password123"
-  }'
-```
-
 #### Truy cập route bảo vệ:
+
 ```bash
-curl -X GET http://localhost:3000/api/auth/profile \
+curl -X GET http://localhost:3000/api/v1/auth/profile \
   -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
 ```
 
@@ -295,7 +324,7 @@ curl -X GET http://localhost:3000/api/auth/profile \
 ## 🎯 Tính năng mở rộng (Optional)
 
 - [ ] Email verification cho đăng ký
-- [ ] Forgot password functionality  
+- [ ] Forgot password functionality
 - [ ] Rate limiting cho login attempts
 - [ ] Session management
 - [ ] Social authentication (Google, Facebook)
@@ -304,14 +333,17 @@ curl -X GET http://localhost:3000/api/auth/profile \
 ## 🐛 Troubleshooting
 
 **Lỗi kết nối MongoDB:**
+
 - Kiểm tra MongoDB có đang chạy không
 - Kiểm tra connection string trong `.env`
 
 **JWT Token errors:**
+
 - Kiểm tra JWT secrets trong `.env`
 - Đảm bảo token được gửi đúng format: `Bearer <token>`
 
 **Validation errors:**
+
 - Kiểm tra format email và độ dài password
 - Xem chi tiết lỗi trong response
 

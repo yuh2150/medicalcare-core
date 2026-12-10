@@ -1,3 +1,7 @@
+import { ApiPageResponse } from '../../common/openapi';
+import { dateOnly } from '../../common/utils/booking-time';
+import { Query } from '@nestjs/common';
+import { CollectionQueryDto } from '../../common/dto/collection-query.dto';
 import {
   Controller,
   Get,
@@ -12,6 +16,7 @@ import {
   Logger,
   ValidationPipe,
   NotFoundException,
+  ForbiddenException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -23,14 +28,16 @@ import {
 } from '@nestjs/swagger';
 import { PlansService } from './plans.service';
 import { CreatePlanDto, UpdatePlanDto } from './dto';
-import { BookTimeSlotDto } from './dto/book-time-slot.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { UserRole } from '../../enums/user-role.enum';
+import { GetUser } from '../../common/decorators/get-user.decorator';
+import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
+import { ObjectIdValidationPipe } from '../../common/pipes/object-id-validation.pipe';
 
 @ApiTags('Plans')
-@Controller('api/plans')
+@Controller('plans')
 @ApiBearerAuth('JWT-auth')
 export class PlansController {
   private readonly logger = new Logger(PlansController.name);
@@ -39,7 +46,7 @@ export class PlansController {
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.DOCTOR)
+  @Roles(UserRole.ADMIN)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Create a new plan' })
   @ApiBody({ type: CreatePlanDto })
@@ -51,42 +58,47 @@ export class PlansController {
   }
 
   @Get()
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Get all plans' })
-  @ApiResponse({ status: 200, description: 'Plans retrieved successfully' })
-  async findAll() {
-    this.logger.log('Getting all plans');
-    return this.plansService.findAll();
+  @ApiPageResponse()
+  async findAll(@Query() query: CollectionQueryDto) {
+    return this.plansService.findPage(query);
   }
 
   @Get(':id')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Get plan by ID' })
   @ApiParam({ name: 'id', description: 'Plan ID' })
   @ApiResponse({ status: 200, description: 'Plan retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Plan not found' })
-  async findById(@Param('id') id: string) {
+  async findById(@Param('id', ObjectIdValidationPipe) id: string) {
     this.logger.log(`Getting plan by ID: ${id}`);
     return this.plansService.findById(id);
   }
 
   @Get('doctor/:doctorId')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Get plans by doctor ID' })
   @ApiParam({ name: 'doctorId', description: 'Doctor ID' })
-  @ApiResponse({ status: 200, description: 'Doctor plans retrieved successfully' })
-  async findByDoctorId(@Param('doctorId') doctorId: string) {
-    this.logger.log(`Getting plans for doctor: ${doctorId}`);
-    return this.plansService.findByDoctorId(doctorId);
+  @ApiPageResponse()
+  async findByDoctorId(
+    @Param('doctorId', ObjectIdValidationPipe) doctorId: string,
+    @Query() query: CollectionQueryDto,
+  ) {
+    query.doctorId = doctorId;
+    return this.plansService.findPage(query);
   }
 
   @Put(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.DOCTOR)
-  @ApiBearerAuth()
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Update plan by ID' })
   @ApiParam({ name: 'id', description: 'Plan ID' })
   @ApiBody({ type: UpdatePlanDto })
@@ -94,7 +106,7 @@ export class PlansController {
   @ApiResponse({ status: 400, description: 'Bad request' })
   @ApiResponse({ status: 404, description: 'Plan not found' })
   async update(
-    @Param('id') id: string,
+    @Param('id', ObjectIdValidationPipe) id: string,
     @Body(ValidationPipe) updateDto: UpdatePlanDto,
   ) {
     this.logger.log(`Updating plan: ${id}`);
@@ -103,21 +115,22 @@ export class PlansController {
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.DOCTOR)
-  @ApiBearerAuth()
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth('JWT-auth')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete plan by ID' })
   @ApiParam({ name: 'id', description: 'Plan ID' })
   @ApiResponse({ status: 204, description: 'Plan deleted successfully' })
   @ApiResponse({ status: 404, description: 'Plan not found' })
-  async delete(@Param('id') id: string) {
+  async delete(@Param('id', ObjectIdValidationPipe) id: string) {
     this.logger.log(`Deleting plan: ${id}`);
     await this.plansService.delete(id);
   }
 
   @Get('stats/count')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Get total count of plans' })
   @ApiResponse({ status: 200, description: 'Count retrieved successfully' })
   async getCount() {
@@ -126,46 +139,17 @@ export class PlansController {
     return { count };
   }
 
-  @Post(':id/book')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Book a time slot' })
-  @ApiParam({ name: 'id', description: 'Plan ID' })
-  @ApiResponse({ status: 200, description: 'Time slot booked successfully' })
-  @ApiResponse({ status: 404, description: 'Plan or time slot not found' })
-  @ApiResponse({ status: 409, description: 'Time slot already booked' })
-  async bookTimeSlot(
-    @Param('id') id: string,
-    @Body(ValidationPipe) bookDto: BookTimeSlotDto,
-  ) {
-    this.logger.log(`Booking time slot ${bookDto.timeSlot} in plan ${id} for user ${bookDto.userId}`);
-    return this.plansService.bookTimeSlot(id, bookDto.timeSlot, bookDto.userId);
-  }
-
-  @Post(':id/cancel')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Cancel a booked time slot' })
-  @ApiParam({ name: 'id', description: 'Plan ID' })
-  @ApiResponse({ status: 200, description: 'Booking canceled successfully' })
-  @ApiResponse({ status: 404, description: 'Plan or time slot not found' })
-  @ApiResponse({ status: 400, description: 'Time slot not booked or not your booking' })
-  async cancelBooking(
-    @Param('id') id: string,
-    @Body(ValidationPipe) cancelDto: BookTimeSlotDto,
-  ) {
-    this.logger.log(`Canceling booking for time slot ${cancelDto.timeSlot} in plan ${id} by user ${cancelDto.userId}`);
-    return this.plansService.cancelBooking(id, cancelDto.timeSlot, cancelDto.userId);
-  }
-
   @Get(':id/available')
   @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Get available time slots for a plan' })
   @ApiParam({ name: 'id', description: 'Plan ID' })
-  @ApiResponse({ status: 200, description: 'Available time slots retrieved successfully' })
+  @ApiResponse({
+    status: 200,
+    description: 'Available time slots retrieved successfully',
+  })
   @ApiResponse({ status: 404, description: 'Plan not found' })
-  async getAvailableTimeSlots(@Param('id') id: string) {
+  async getAvailableTimeSlots(@Param('id', ObjectIdValidationPipe) id: string) {
     this.logger.log(`Getting available time slots for plan: ${id}`);
     const availableSlots = await this.plansService.getAvailableTimeSlots(id);
     return { availableSlots };
@@ -173,50 +157,63 @@ export class PlansController {
 
   @Get('user/:userId/bookings')
   @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Get all bookings for a user' })
   @ApiParam({ name: 'userId', description: 'User ID' })
-  @ApiResponse({ status: 200, description: 'User bookings retrieved successfully' })
-  async getUserBookings(@Param('userId') userId: string) {
-    this.logger.log(`Getting bookings for user: ${userId}`);
-    return this.plansService.getUserBookings(userId);
+  @ApiPageResponse()
+  async getUserBookings(
+    @Param('userId', ObjectIdValidationPipe) userId: string,
+    @GetUser() user: AuthenticatedUser,
+    @Query() query: CollectionQueryDto,
+  ) {
+    if (user.role !== UserRole.ADMIN && user.id !== userId) {
+      throw new ForbiddenException('You can only view your own bookings');
+    }
+    return this.plansService.getUserBookings(userId, query);
   }
 
   @Get('date/:date')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Get plans by date' })
-  @ApiParam({ 
-    name: 'date', 
+  @ApiParam({
+    name: 'date',
     description: 'Date in YYYY-MM-DD format',
-    example: '2025-11-15'
+    example: '2025-11-15',
   })
-  @ApiResponse({ status: 200, description: 'Plans retrieved successfully' })
-  async findByDate(@Param('date') date: string) {
-    this.logger.log(`Getting plans for date: ${date}`);
-    return this.plansService.findByDate(date);
+  @ApiPageResponse()
+  async findByDate(
+    @Param('date') date: string,
+    @Query() query: CollectionQueryDto,
+  ) {
+    query.date = dateOnly(date);
+    return this.plansService.findPage(query);
   }
 
   @Get('date/:date/doctor/:doctorId')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Get plan by date and doctor' })
-  @ApiParam({ 
-    name: 'date', 
+  @ApiParam({
+    name: 'date',
     description: 'Date in YYYY-MM-DD format',
-    example: '2025-11-15'
+    example: '2025-11-15',
   })
   @ApiParam({ name: 'doctorId', description: 'Doctor ID' })
   @ApiResponse({ status: 200, description: 'Plan retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Plan not found' })
   async findByDateAndDoctor(
     @Param('date') date: string,
-    @Param('doctorId') doctorId: string,
+    @Param('doctorId', ObjectIdValidationPipe) doctorId: string,
   ) {
     this.logger.log(`Getting plan for date ${date} and doctor ${doctorId}`);
     const plan = await this.plansService.findByDateAndDoctor(date, doctorId);
     if (!plan) {
-      throw new NotFoundException('Plan not found for the specified date and doctor');
+      throw new NotFoundException(
+        'Plan not found for the specified date and doctor',
+      );
     }
     return plan;
   }

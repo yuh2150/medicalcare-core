@@ -2,6 +2,7 @@ import {
   IsNotEmpty,
   IsString,
   IsDateString,
+  Matches,
   IsArray,
   IsOptional,
   MaxLength,
@@ -11,6 +12,7 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { TimeSlotDto } from './time-slot.dto';
+import { normalizeDateToStartOfDay } from '../../../common/utils/transformers';
 
 export class CreatePlanDto {
   @ApiProperty({
@@ -22,16 +24,13 @@ export class CreatePlanDto {
   doctorId: string;
 
   @ApiProperty({
-    description: 'Ngày lập kế hoạch (ISO string)',
-    example: '2025-11-15T00:00:00.000Z',
+    description: 'Ngày lập kế hoạch (YYYY-MM-DD)',
+    example: '2027-11-15',
   })
   @IsNotEmpty({ message: 'Date is required' })
-  @IsDateString({}, { message: 'Invalid date format' })
-  @Transform(({ value }) => {
-    const date = new Date(value);
-    date.setHours(0, 0, 0, 0);
-    return date.toISOString();
-  })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true }, { message: 'Invalid date format' })
+  @Transform(normalizeDateToStartOfDay)
   date: string;
 
   @ApiProperty({
@@ -39,7 +38,7 @@ export class CreatePlanDto {
     example: [
       { time: '08:00-09:00', isBooked: false },
       { time: '09:00-10:00', isBooked: false },
-      { time: '14:00-15:00', isBooked: false }
+      { time: '14:00-15:00', isBooked: false },
     ],
     type: [TimeSlotDto],
   })

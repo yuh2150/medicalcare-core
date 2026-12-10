@@ -6,7 +6,12 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
  * Pagination DTO for query parameters
  */
 export class PaginationDto {
-  @ApiPropertyOptional({ description: 'Page number', example: 1, minimum: 1, default: 1 })
+  @ApiPropertyOptional({
+    description: 'Page number',
+    example: 1,
+    minimum: 1,
+    default: 1,
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -41,4 +46,3 @@ export interface PaginatedResponse<T> {
     totalPages: number;
   };
 }
-

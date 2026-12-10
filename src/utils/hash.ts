@@ -7,7 +7,7 @@ import * as bcrypt from 'bcryptjs';
 
 // Configuration constants
 const SALT_ROUNDS = 12; // Recommended for production (balance of security vs performance)
-const MIN_PASSWORD_LENGTH = 6;
+const MIN_PASSWORD_LENGTH = 12;
 
 /**
  * Hash a plain text password using bcrypt with salt
@@ -23,13 +23,15 @@ export const hashPassword = async (password: string): Promise<string> => {
     }
 
     if (password.length < MIN_PASSWORD_LENGTH) {
-      throw new Error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long`);
+      throw new Error(
+        `Password must be at least ${MIN_PASSWORD_LENGTH} characters long`,
+      );
     }
 
     // Hash password with salt
     return await bcrypt.hash(password, SALT_ROUNDS);
-  } catch (error) {
-    throw new Error(`Password hashing failed: ${error.message}`);
+  } catch {
+    throw new Error('Password hashing failed');
   }
 };
 
@@ -56,8 +58,8 @@ export const comparePassword = async (
 
     // Compare passwords
     return await bcrypt.compare(password, hashedPassword);
-  } catch (error) {
-    throw new Error(`Password comparison failed: ${error.message}`);
+  } catch {
+    throw new Error('Password comparison failed');
   }
 };
 
@@ -66,10 +68,12 @@ export const comparePassword = async (
  * @param rounds - Number of salt rounds (default: SALT_ROUNDS)
  * @returns Promise<string> - Generated salt
  */
-export const generateSalt = async (rounds: number = SALT_ROUNDS): Promise<string> => {
+export const generateSalt = async (
+  rounds: number = SALT_ROUNDS,
+): Promise<string> => {
   try {
     return await bcrypt.genSalt(rounds);
-  } catch (error) {
-    throw new Error(`Salt generation failed: ${error.message}`);
+  } catch {
+    throw new Error('Salt generation failed');
   }
 };

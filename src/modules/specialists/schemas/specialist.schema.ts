@@ -1,8 +1,8 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document } from 'mongoose';
+import { HydratedDocument } from 'mongoose';
 import { ApiProperty } from '@nestjs/swagger';
 
-export type SpecialistDocument = Specialist & Document;
+export type SpecialistDocument = HydratedDocument<Specialist>;
 
 @Schema({
   timestamps: true,
@@ -60,3 +60,5 @@ export class Specialist {
 }
 
 export const SpecialistSchema = SchemaFactory.createForClass(Specialist);
+
+SpecialistSchema.index({ createdAt: -1, _id: 1 });

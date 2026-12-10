@@ -1,3 +1,6 @@
+import { ApiPageResponse } from '../../common/openapi';
+import { Query } from '@nestjs/common';
+import { CollectionQueryDto } from '../../common/dto/collection-query.dto';
 import {
   Controller,
   Get,
@@ -26,10 +29,10 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { UserRole } from '../../enums/user-role.enum';
+import { ObjectIdValidationPipe } from '../../common/pipes/object-id-validation.pipe';
 
 @ApiTags('Specialists')
-@Controller('api/specialists')
-@ApiBearerAuth('JWT-auth')
+@Controller('specialists')
 export class SpecialistsController {
   private readonly logger = new Logger(SpecialistsController.name);
 
@@ -38,7 +41,7 @@ export class SpecialistsController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
-  @ApiBearerAuth()
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Create a new specialist' })
   @ApiBody({ type: CreateSpecialistDto })
   @ApiResponse({ status: 201, description: 'Specialist created successfully' })
@@ -51,18 +54,20 @@ export class SpecialistsController {
 
   @Get()
   @ApiOperation({ summary: 'Get all specialists' })
-  @ApiResponse({ status: 200, description: 'Specialists retrieved successfully' })
-  async findAll() {
-    this.logger.log('Getting all specialists');
-    return this.specialistsService.findAll();
+  @ApiPageResponse()
+  async findAll(@Query() query: CollectionQueryDto) {
+    return this.specialistsService.findPage(query);
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get specialist by ID' })
   @ApiParam({ name: 'id', description: 'Specialist ID' })
-  @ApiResponse({ status: 200, description: 'Specialist retrieved successfully' })
+  @ApiResponse({
+    status: 200,
+    description: 'Specialist retrieved successfully',
+  })
   @ApiResponse({ status: 404, description: 'Specialist not found' })
-  async findById(@Param('id') id: string) {
+  async findById(@Param('id', ObjectIdValidationPipe) id: string) {
     this.logger.log(`Getting specialist by ID: ${id}`);
     return this.specialistsService.findById(id);
   }
@@ -70,7 +75,7 @@ export class SpecialistsController {
   @Put(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
-  @ApiBearerAuth()
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Update specialist by ID' })
   @ApiParam({ name: 'id', description: 'Specialist ID' })
   @ApiBody({ type: UpdateSpecialistDto })
@@ -78,7 +83,7 @@ export class SpecialistsController {
   @ApiResponse({ status: 400, description: 'Bad request' })
   @ApiResponse({ status: 404, description: 'Specialist not found' })
   async update(
-    @Param('id') id: string,
+    @Param('id', ObjectIdValidationPipe) id: string,
     @Body(ValidationPipe) updateDto: UpdateSpecialistDto,
   ) {
     this.logger.log(`Updating specialist: ${id}`);
@@ -88,13 +93,13 @@ export class SpecialistsController {
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
-  @ApiBearerAuth()
+  @ApiBearerAuth('JWT-auth')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete specialist by ID' })
   @ApiParam({ name: 'id', description: 'Specialist ID' })
   @ApiResponse({ status: 204, description: 'Specialist deleted successfully' })
   @ApiResponse({ status: 404, description: 'Specialist not found' })
-  async delete(@Param('id') id: string) {
+  async delete(@Param('id', ObjectIdValidationPipe) id: string) {
     this.logger.log(`Deleting specialist: ${id}`);
     await this.specialistsService.delete(id);
   }

@@ -1,10 +1,17 @@
-import { Injectable, NotFoundException, ConflictException, Logger } from '@nestjs/common';
+import { CollectionQueryDto } from '../../common/dto/collection-query.dto';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+  Logger,
+} from '@nestjs/common';
 import { UsersRepository } from './repositories/users.repository';
 import { CreateUserDto, UpdateUserDto } from './dto';
-import { UserDocument } from './schemas/user.schema';
+import { User, UserDocument } from './schemas/user.schema';
+import { CreateUserData } from './repositories/users.repository';
 import { UserRole } from '../../enums/user-role.enum';
 import { UserStatus } from '../../enums/user-status.enum';
-import * as bcrypt from 'bcryptjs';
+import { hashPassword } from '../../utils/hash';
 
 @Injectable()
 export class UsersService {
@@ -20,8 +27,10 @@ export class UsersService {
     try {
       this.logger.log('Retrieving all users');
       return this.usersRepository.findAll();
-    } catch (error) {
-      this.logger.error(`Failed to retrieve users: ${error.message}`);
+    } catch (error: unknown) {
+      this.logger.error(
+        `Failed to retrieve users: ${this.getErrorMessage(error)}`,
+      );
       throw error;
     }
   }
@@ -39,56 +48,72 @@ export class UsersService {
         throw new NotFoundException('User not found');
       }
       return user;
-    } catch (error) {
-      this.logger.error(`Failed to find user by ID ${id}: ${error.message}`);
+    } catch (error: unknown) {
+      this.logger.error(
+        `Failed to find user by ID: ${this.getErrorMessage(error)}`,
+      );
       throw error;
     }
   }
 
   /**
    * Create new user
-   * @param createUserDto - User creation data  
+   * @param createUserDto - User creation data
    * @returns Created user
    */
+  findPage(query: CollectionQueryDto) {
+    return this.usersRepository.findPage(query);
+  }
+
   async create(createUserDto: CreateUserDto): Promise<UserDocument> {
     try {
-      const { name, email, phone, password, role = UserRole.CUSTOMER, status = UserStatus.ACTIVE, avatar } = createUserDto;
+      const {
+        name,
+        email,
+        phone,
+        password,
+        role = UserRole.CUSTOMER,
+        status = UserStatus.ACTIVE,
+        avatar,
+      } = createUserDto;
 
       // Check if user already exists by email
       const existingUser = await this.usersRepository.findByEmail(email);
       if (existingUser) {
-        this.logger.warn(`Attempt to create user with existing email: ${email}`);
+        this.logger.warn('Attempt to create a user with an existing email');
         throw new ConflictException('User with this email already exists');
       }
 
       // Check if user already exists by phone
       const existingPhoneUser = await this.usersRepository.findByPhone(phone);
       if (existingPhoneUser) {
-        this.logger.warn(`Attempt to create user with existing phone: ${phone}`);
-        throw new ConflictException('User with this phone number already exists');
+        this.logger.warn(
+          'Attempt to create a user with an existing phone number',
+        );
+        throw new ConflictException(
+          'User with this phone number already exists',
+        );
       }
 
-      // Hash password
-      const saltRounds = 12;
-      const hashedPassword = await bcrypt.hash(password, saltRounds);
-
       // Create user
-      const userData = {
+      const userData: CreateUserData = {
         name: name.trim(),
         email: email.toLowerCase().trim(),
         phone: phone.trim(),
-        password: hashedPassword,
+        password,
         role,
         status,
         avatar: avatar?.trim(),
       };
 
       const user = await this.usersRepository.create(userData);
-      this.logger.log(`New user created: ${user.email}`);
-      
+      this.logger.log('New user created');
+
       return user;
-    } catch (error) {
-      this.logger.error(`Failed to create user: ${error.message}`);
+    } catch (error: unknown) {
+      this.logger.error(
+        `Failed to create user: ${this.getErrorMessage(error)}`,
+      );
       throw error;
     }
   }
@@ -99,41 +124,50 @@ export class UsersService {
    * @param updateUserDto - Update data
    * @returns Updated user
    */
-  async update(id: string, updateUserDto: UpdateUserDto): Promise<UserDocument> {
+  async update(
+    id: string,
+    updateUserDto: UpdateUserDto,
+  ): Promise<UserDocument> {
     try {
       // Check if user exists
       const existingUser = await this.findById(id);
 
       // Check email uniqueness if email is being updated
       if (updateUserDto.email && updateUserDto.email !== existingUser.email) {
-        const emailExists = await this.usersRepository.findByEmail(updateUserDto.email);
+        const emailExists = await this.usersRepository.findByEmail(
+          updateUserDto.email,
+        );
         if (emailExists) {
-          this.logger.warn(`Attempt to update user with existing email: ${updateUserDto.email}`);
+          this.logger.warn('Attempt to update a user with an existing email');
           throw new ConflictException('Email already exists');
         }
       }
 
       // Check phone uniqueness if phone is being updated
       if (updateUserDto.phone && updateUserDto.phone !== existingUser.phone) {
-        const phoneExists = await this.usersRepository.findByPhone(updateUserDto.phone);
-        if (phoneExists) {
-          this.logger.warn(`Attempt to update user with existing phone: ${updateUserDto.phone}`);
+        const phoneExists = await this.usersRepository.findByPhone(
+          updateUserDto.phone,
+        );
+        if (phoneExists && phoneExists._id.toString() !== id) {
+          this.logger.warn(
+            'Attempt to update a user with an existing phone number',
+          );
           throw new ConflictException('Phone number already exists');
         }
       }
 
       // Prepare update data
-      const updateData: any = { ...updateUserDto };
-      
+      const updateData: Partial<User> = { ...updateUserDto };
+
       // Hash password if provided
       if (updateUserDto.password) {
-        const saltRounds = 12;
-        updateData.password = await bcrypt.hash(updateUserDto.password, saltRounds);
+        updateData.password = await hashPassword(updateUserDto.password);
       }
 
       // Sanitize data
       if (updateData.name) updateData.name = updateData.name.trim();
-      if (updateData.email) updateData.email = updateData.email.toLowerCase().trim();
+      if (updateData.email)
+        updateData.email = updateData.email.toLowerCase().trim();
       if (updateData.phone) updateData.phone = updateData.phone.trim();
       if (updateData.avatar) updateData.avatar = updateData.avatar.trim();
 
@@ -142,10 +176,12 @@ export class UsersService {
         throw new NotFoundException('User not found');
       }
 
-      this.logger.log(`User updated: ${updatedUser.email}`);
+      this.logger.log('User updated');
       return updatedUser;
-    } catch (error) {
-      this.logger.error(`Failed to update user ${id}: ${error.message}`);
+    } catch (error: unknown) {
+      this.logger.error(
+        `Failed to update user: ${this.getErrorMessage(error)}`,
+      );
       throw error;
     }
   }
@@ -165,10 +201,12 @@ export class UsersService {
         throw new NotFoundException('User not found');
       }
 
-      this.logger.log(`User deleted: ${deletedUser.email}`);
+      this.logger.log('User deleted');
       return deletedUser;
-    } catch (error) {
-      this.logger.error(`Failed to delete user ${id}: ${error.message}`);
+    } catch (error: unknown) {
+      this.logger.error(
+        `Failed to delete user: ${this.getErrorMessage(error)}`,
+      );
       throw error;
     }
   }
@@ -182,8 +220,10 @@ export class UsersService {
     try {
       this.logger.log(`Retrieving users with status: ${status}`);
       return this.usersRepository.findByStatus(status);
-    } catch (error) {
-      this.logger.error(`Failed to retrieve users by status ${status}: ${error.message}`);
+    } catch (error: unknown) {
+      this.logger.error(
+        `Failed to retrieve users by status ${status}: ${this.getErrorMessage(error)}`,
+      );
       throw error;
     }
   }
@@ -195,9 +235,15 @@ export class UsersService {
   async getCount(): Promise<number> {
     try {
       return this.usersRepository.count();
-    } catch (error) {
-      this.logger.error(`Failed to get user count: ${error.message}`);
+    } catch (error: unknown) {
+      this.logger.error(
+        `Failed to get user count: ${this.getErrorMessage(error)}`,
+      );
       throw error;
     }
+  }
+
+  private getErrorMessage(error: unknown): string {
+    return error instanceof Error ? error.message : 'Unknown error';
   }
 }

@@ -1,9 +1,9 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { HydratedDocument, Types } from 'mongoose';
 import { ApiProperty } from '@nestjs/swagger';
 import { ITimeSlot } from '../interfaces/time-slot.interface';
 
-export type PlanDocument = Plan & Document;
+export type PlanDocument = HydratedDocument<Plan>;
 
 @Schema({
   timestamps: true,
@@ -36,16 +36,22 @@ export class Plan {
     description: 'Danh sách khung giờ làm việc với trạng thái booking',
     example: [
       { time: '08:00-09:00', isBooked: false },
-      { time: '09:00-10:00', isBooked: true, bookedBy: '507f1f77bcf86cd799439012' },
-      { time: '14:00-15:00', isBooked: false }
+      {
+        time: '09:00-10:00',
+        isBooked: true,
+        bookedBy: '507f1f77bcf86cd799439012',
+      },
+      { time: '14:00-15:00', isBooked: false },
     ],
   })
   @Prop({
-    type: [{
-      time: { type: String, required: true },
-      isBooked: { type: Boolean, default: false },
-      bookedBy: { type: Types.ObjectId, ref: 'User', required: false }
-    }],
+    type: [
+      {
+        time: { type: String, required: true },
+        isBooked: { type: Boolean, default: false },
+        bookedBy: { type: Types.ObjectId, ref: 'User', required: false },
+      },
+    ],
     required: true,
   })
   timeSlots: ITimeSlot[];
@@ -75,3 +81,7 @@ export class Plan {
 }
 
 export const PlanSchema = SchemaFactory.createForClass(Plan);
+
+PlanSchema.index({ doctorId: 1, date: 1 }, { unique: true });
+
+PlanSchema.index({ createdAt: -1, _id: 1 });

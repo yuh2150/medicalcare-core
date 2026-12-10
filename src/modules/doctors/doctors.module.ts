@@ -1,3 +1,7 @@
+import {
+  Specialist,
+  SpecialistSchema,
+} from '../specialists/schemas/specialist.schema';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { DoctorsService } from './doctors.service';
@@ -10,7 +14,10 @@ import { PlansModule } from '../plans/plans.module';
 
 @Module({
   imports: [
-    MongooseModule.forFeature([{ name: Doctor.name, schema: DoctorSchema }]),
+    MongooseModule.forFeature([
+      { name: Specialist.name, schema: SpecialistSchema },
+      { name: Doctor.name, schema: DoctorSchema },
+    ]),
     AuthModule,
     SpecialistsModule,
     PlansModule,

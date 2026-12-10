@@ -1,3 +1,7 @@
+import { ApiPageResponse } from '../../common/openapi';
+import { CancelAppointmentDto } from './dto/cancel-appointment.dto';
+import { Query } from '@nestjs/common';
+import { CollectionQueryDto } from '../../common/dto/collection-query.dto';
 import {
   Controller,
   Get,
@@ -11,7 +15,6 @@ import {
   HttpStatus,
   Logger,
   ValidationPipe,
-  Query,
 } from '@nestjs/common';
 import { AppointmentsService } from './appointments.service';
 import {
@@ -38,9 +41,12 @@ import {
   ApiQuery,
   ApiBody,
 } from '@nestjs/swagger';
+import { GetUser } from '../../common/decorators/get-user.decorator';
+import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
+import { ObjectIdValidationPipe } from '../../common/pipes/object-id-validation.pipe';
 
 @ApiTags('Appointments')
-@Controller('api/appointments')
+@Controller('appointments')
 @ApiBearerAuth('JWT-auth')
 export class AppointmentsController {
   private readonly logger = new Logger(AppointmentsController.name);
@@ -50,106 +56,137 @@ export class AppointmentsController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.CUSTOMER)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Create a new appointment (with automatic plan booking)' })
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'Create a new appointment (with automatic plan booking)',
+  })
   @ApiBody({ type: CreateAppointmentDto })
-  @ApiCreatedResponse({ type: AppointmentCreatedResponseDto, description: 'Appointment created successfully' })
+  @ApiCreatedResponse({
+    type: AppointmentCreatedResponseDto,
+    description: 'Appointment created successfully',
+  })
   @ApiResponse({ status: 400, description: 'Bad request' })
   @ApiResponse({ status: 409, description: 'Time slot already booked' })
-  async create(@Body(ValidationPipe) createDto: CreateAppointmentDto): Promise<AppointmentCreatedResponseDto> {
-    this.logger.log('Creating appointment');
-    return this.appointmentsService.create(createDto);
+  async create(
+    @Body(ValidationPipe) createDto: CreateAppointmentDto,
+    @GetUser() user: AuthenticatedUser,
+  ): Promise<AppointmentCreatedResponseDto> {
+    return this.appointmentsService.create(createDto, user);
   }
 
   @Get()
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Get all appointments' })
-  @ApiOkResponse({ type: [AppointmentDetailResponseDto], description: 'Appointments retrieved successfully' })
-  async findAll(): Promise<AppointmentDetailResponseDto[]> {
-    this.logger.log('Getting all appointments');
-    return this.appointmentsService.findAll();
+  @ApiPageResponse(AppointmentDetailResponseDto)
+  async findAll(@Query() query: CollectionQueryDto) {
+    return this.appointmentsService.findPage(query);
   }
 
   @Get('statistics')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
-  @ApiBearerAuth()
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Get appointment statistics' })
-  @ApiOkResponse({ type: AppointmentStatisticsResponseDto, description: 'Statistics retrieved successfully' })
+  @ApiOkResponse({
+    type: AppointmentStatisticsResponseDto,
+    description: 'Statistics retrieved successfully',
+  })
   async getStatistics(): Promise<AppointmentStatisticsResponseDto> {
     this.logger.log('Getting appointment statistics');
     return this.appointmentsService.getStatistics();
   }
 
   @Get('status/:status')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Get appointments by status' })
-  @ApiParam({ 
-    name: 'status', 
+  @ApiParam({
+    name: 'status',
     description: 'Appointment status',
     enum: AppointmentStatus,
   })
-  @ApiOkResponse({ type: [AppointmentDetailResponseDto], description: 'Appointments retrieved successfully' })
-  async findByStatus(@Param('status') status: AppointmentStatus): Promise<AppointmentDetailResponseDto[]> {
-    this.logger.log(`Getting appointments with status: ${status}`);
-    return this.appointmentsService.findByStatus(status);
+  @ApiPageResponse(AppointmentDetailResponseDto)
+  async findByStatus(
+    @Param('status') status: AppointmentStatus,
+    @Query() query: CollectionQueryDto,
+  ) {
+    query.status = status;
+    return this.appointmentsService.findPage(query);
   }
 
   @Get('doctor/:doctorId')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Get appointments by doctor ID' })
   @ApiParam({ name: 'doctorId', description: 'Doctor ID' })
-  @ApiOkResponse({ type: [AppointmentDetailResponseDto], description: 'Doctor appointments retrieved successfully' })
-  async findByDoctorId(@Param('doctorId') doctorId: string): Promise<AppointmentDetailResponseDto[]> {
-    this.logger.log(`Getting appointments for doctor: ${doctorId}`);
-    return this.appointmentsService.findByDoctorId(doctorId);
+  @ApiPageResponse(AppointmentDetailResponseDto)
+  async findByDoctorId(
+    @Param('doctorId', ObjectIdValidationPipe) doctorId: string,
+    @Query() query: CollectionQueryDto,
+  ) {
+    query.doctorId = doctorId;
+    return this.appointmentsService.findPage(query);
   }
 
   @Get('customer/:customerId')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.CUSTOMER)
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Get appointments by customer ID' })
   @ApiParam({ name: 'customerId', description: 'Customer ID' })
-  @ApiOkResponse({ type: [AppointmentDetailResponseDto], description: 'Customer appointments retrieved successfully' })
-  async findByCustomerId(@Param('customerId') customerId: string): Promise<AppointmentDetailResponseDto[]> {
-    this.logger.log(`Getting appointments for customer: ${customerId}`);
-    return this.appointmentsService.findByCustomerId(customerId);
+  @ApiPageResponse(AppointmentDetailResponseDto)
+  async findByCustomerId(
+    @Param('customerId', ObjectIdValidationPipe) customerId: string,
+    @GetUser() user: AuthenticatedUser,
+    @Query() query: CollectionQueryDto,
+  ) {
+    return this.appointmentsService.findByCustomerIdForActor(
+      customerId,
+      user,
+      query,
+    );
   }
 
   @Get('date-range')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Get appointments by date range' })
   @ApiQuery({ name: 'startDate', description: 'Start date (YYYY-MM-DD)' })
   @ApiQuery({ name: 'endDate', description: 'End date (YYYY-MM-DD)' })
-  @ApiOkResponse({ type: [AppointmentDetailResponseDto], description: 'Appointments retrieved successfully' })
-  async findByDateRange(
-    @Query('startDate') startDate: string,
-    @Query('endDate') endDate: string,
-  ): Promise<AppointmentDetailResponseDto[]> {
-    this.logger.log(`Getting appointments between ${startDate} and ${endDate}`);
-    return this.appointmentsService.findByDateRange(startDate, endDate);
+  @ApiPageResponse(AppointmentDetailResponseDto)
+  async findByDateRange(@Query() query: CollectionQueryDto) {
+    query.dateFrom = query.startDate ?? query.dateFrom;
+    query.dateTo = query.endDate ?? query.dateTo;
+    return this.appointmentsService.findPage(query);
   }
 
   @Get(':id')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.CUSTOMER)
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Get appointment by ID' })
   @ApiParam({ name: 'id', description: 'Appointment ID' })
-  @ApiOkResponse({ type: AppointmentDetailResponseDto, description: 'Appointment retrieved successfully' })
+  @ApiOkResponse({
+    type: AppointmentDetailResponseDto,
+    description: 'Appointment retrieved successfully',
+  })
   @ApiResponse({ status: 404, description: 'Appointment not found' })
-  async findById(@Param('id') id: string): Promise<AppointmentDetailResponseDto> {
-    this.logger.log(`Getting appointment by ID: ${id}`);
-    return this.appointmentsService.findById(id);
+  async findById(
+    @Param('id', ObjectIdValidationPipe) id: string,
+    @GetUser() user: AuthenticatedUser,
+  ): Promise<AppointmentDetailResponseDto> {
+    return this.appointmentsService.findByIdForActor(id, user);
   }
 
   @Put(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
-  @ApiBearerAuth()
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Update appointment by ID' })
   @ApiParam({ name: 'id', description: 'Appointment ID' })
   @ApiBody({ type: UpdateAppointmentDto })
@@ -158,7 +195,7 @@ export class AppointmentsController {
   @ApiResponse({ status: 404, description: 'Appointment not found' })
   @ApiResponse({ status: 409, description: 'Time slot conflict' })
   async update(
-    @Param('id') id: string,
+    @Param('id', ObjectIdValidationPipe) id: string,
     @Body(ValidationPipe) updateDto: UpdateAppointmentDto,
   ) {
     this.logger.log(`Updating appointment: ${id}`);
@@ -168,49 +205,59 @@ export class AppointmentsController {
   @Put(':id/confirm')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
-  @ApiBearerAuth()
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Confirm or change appointment status' })
   @ApiParam({ name: 'id', description: 'Appointment ID' })
   @ApiBody({ type: ConfirmAppointmentDto })
-  @ApiResponse({ status: 200, description: 'Appointment status updated successfully' })
+  @ApiResponse({
+    status: 200,
+    description: 'Appointment status updated successfully',
+  })
   @ApiResponse({ status: 400, description: 'Invalid status transition' })
   @ApiResponse({ status: 404, description: 'Appointment not found' })
   async confirmAppointment(
-    @Param('id') id: string,
+    @Param('id', ObjectIdValidationPipe) id: string,
     @Body(ValidationPipe) confirmDto: ConfirmAppointmentDto,
   ) {
-    this.logger.log(`Confirming appointment: ${id} with status: ${confirmDto.status}`);
+    this.logger.log(
+      `Confirming appointment: ${id} with status: ${confirmDto.status}`,
+    );
     return this.appointmentsService.confirmAppointment(id, confirmDto);
   }
 
   @Put(':id/cancel')
   @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Cancel appointment' })
   @ApiParam({ name: 'id', description: 'Appointment ID' })
-  @ApiResponse({ status: 200, description: 'Appointment cancelled successfully' })
-  @ApiResponse({ status: 400, description: 'Cannot cancel completed appointment' })
+  @ApiResponse({
+    status: 200,
+    description: 'Appointment cancelled successfully',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Cannot cancel completed appointment',
+  })
   @ApiResponse({ status: 404, description: 'Appointment not found' })
   async cancelAppointment(
-    @Param('id') id: string,
-    @Body() body?: { reason?: string },
+    @Param('id', ObjectIdValidationPipe) id: string,
+    @GetUser() user: AuthenticatedUser,
+    @Body() body: CancelAppointmentDto,
   ) {
-    this.logger.log(`Canceling appointment: ${id}`);
-    return this.appointmentsService.cancelAppointment(id, body?.reason);
+    return this.appointmentsService.cancelAppointment(id, user, body.reason);
   }
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
-  @ApiBearerAuth()
+  @ApiBearerAuth('JWT-auth')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete appointment by ID' })
   @ApiParam({ name: 'id', description: 'Appointment ID' })
   @ApiResponse({ status: 204, description: 'Appointment deleted successfully' })
   @ApiResponse({ status: 404, description: 'Appointment not found' })
-  async delete(@Param('id') id: string) {
+  async delete(@Param('id', ObjectIdValidationPipe) id: string) {
     this.logger.log(`Deleting appointment: ${id}`);
     await this.appointmentsService.delete(id);
   }
 }
-

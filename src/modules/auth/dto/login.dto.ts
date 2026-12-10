@@ -13,9 +13,9 @@ export class LoginDto {
   @ApiProperty({
     description: 'User password',
     example: 'password123',
-    minLength: 6,
+    // minLength: 12,
   })
   @IsString({ message: 'Password must be a string' })
-  @MinLength(6, { message: 'Password must be at least 6 characters long' })
+  // @MinLength(6, { message: 'Password must be at least 12 characters long' })
   password: string;
 }

@@ -1,6 +1,7 @@
 import {
   Controller,
   Post,
+  Put,
   Body,
   HttpCode,
   HttpStatus,
@@ -8,15 +9,20 @@ import {
   Get,
   Logger,
 } from '@nestjs/common';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import { AuthService } from './auth.service';
 import { RegisterDto, LoginDto, RefreshTokenDto } from './dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { IAuthResponse } from './interfaces/auth.interface';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 import { GetUser } from '../../common/decorators/get-user.decorator';
-import { Roles } from '../../common/decorators/roles.decorator';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { UserRole } from '../../enums/user-role.enum';
+import { AuthRateLimitGuard } from './guards/auth-rate-limit.guard';
+import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 
 @ApiTags('Authentication')
 @Controller('auth')
@@ -26,6 +32,7 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('register')
+  @UseGuards(AuthRateLimitGuard)
   @ApiOperation({ summary: 'Register a new user' })
   @ApiResponse({
     status: 201,
@@ -39,6 +46,7 @@ export class AuthController {
   }
 
   @Post('login')
+  @UseGuards(AuthRateLimitGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Login user' })
   @ApiResponse({
@@ -52,6 +60,7 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @UseGuards(AuthRateLimitGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Refresh access token' })
   @ApiResponse({
@@ -61,7 +70,7 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'Invalid refresh token' })
   async refreshToken(
     @Body() refreshTokenDto: RefreshTokenDto,
-  ): Promise<{ accessToken: string }> {
+  ): Promise<{ accessToken: string; refreshToken: string }> {
     this.logger.log('Token refresh attempt');
     return this.authService.refreshToken(refreshTokenDto.refreshToken);
   }
@@ -80,6 +89,12 @@ export class AuthController {
     return this.authService.logout(userId);
   }
 
+  @Put('profile')
+  @UseGuards(JwtAuthGuard)
+  updateProfile(@GetUser('id') userId: string, @Body() dto: UpdateProfileDto) {
+    return this.authService.updateProfile(userId, dto);
+  }
+
   @Get('profile')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth('JWT-auth')
@@ -88,7 +103,7 @@ export class AuthController {
     status: 200,
     description: 'User profile retrieved successfully',
   })
-  async getProfile(@GetUser() user: { id: string; email: string; role: string; name: string }) {
+  getProfile(@GetUser() user: AuthenticatedUser): AuthenticatedUser {
     return user;
   }
 }

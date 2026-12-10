@@ -4,6 +4,7 @@ import { Injectable, UnauthorizedException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from '../auth.service';
 import { ITokenPayload } from '../interfaces/auth.interface';
+import { AuthenticatedUser } from '../../../common/interfaces/authenticated-user.interface';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -22,6 +23,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
       secretOrKey: secret,
+      issuer: 'medicalcare-api',
+      audience: 'medicalcare-client',
     });
   }
 
@@ -31,27 +34,31 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
    * @returns User object to attach to request
    * @throws UnauthorizedException if user not found or invalid
    */
-  async validate(payload: ITokenPayload) {
+  async validate(payload: ITokenPayload): Promise<AuthenticatedUser> {
     try {
       // Validate user exists in database
       const user = await this.authService.validateUser(payload);
-      
+
       if (!user) {
-        this.logger.warn(`JWT validation failed - user not found: ${payload.sub}`);
+        this.logger.warn(
+          `JWT validation failed - user not found: ${payload.sub}`,
+        );
         throw new UnauthorizedException('User not found');
       }
 
       // Return user data for request object
       return {
-        id: (user._id as any).toString(),
+        id: user._id.toString(),
         email: user.email,
         phone: user.phone,
         role: user.role,
         status: user.status,
         name: user.name,
       };
-    } catch (error) {
-      this.logger.error(`JWT validation error: ${error.message}`);
+    } catch (error: unknown) {
+      this.logger.error(
+        `JWT validation error: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
       throw new UnauthorizedException('Invalid token');
     }
   }

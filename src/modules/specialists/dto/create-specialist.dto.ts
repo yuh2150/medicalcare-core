@@ -7,6 +7,7 @@ import {
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
+import { trimString } from '../../../common/utils/transformers';
 
 export class CreateSpecialistDto {
   @ApiProperty({
@@ -19,7 +20,7 @@ export class CreateSpecialistDto {
   @IsString({ message: 'Specialist name must be a string' })
   @MinLength(2, { message: 'Specialist name must be at least 2 characters' })
   @MaxLength(100, { message: 'Specialist name cannot exceed 100 characters' })
-  @Transform(({ value }) => value?.trim())
+  @Transform(trimString)
   name: string;
 
   @ApiPropertyOptional({
@@ -30,7 +31,7 @@ export class CreateSpecialistDto {
   @IsOptional()
   @IsString({ message: 'Image must be a string' })
   @MaxLength(500, { message: 'Image path cannot exceed 500 characters' })
-  @Transform(({ value }) => value?.trim())
+  @Transform(trimString)
   image?: string;
 
   @ApiPropertyOptional({
@@ -41,6 +42,6 @@ export class CreateSpecialistDto {
   @IsOptional()
   @IsString({ message: 'Description must be a string' })
   @MaxLength(2000, { message: 'Description cannot exceed 2000 characters' })
-  @Transform(({ value }) => value?.trim())
+  @Transform(trimString)
   description?: string;
 }

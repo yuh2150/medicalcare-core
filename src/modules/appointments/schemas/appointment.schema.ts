@@ -1,16 +1,21 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { HydratedDocument, Types } from 'mongoose';
 import { ApiProperty } from '@nestjs/swagger';
 import { AppointmentStatus } from '../../../enums/appointment-status.enum';
 
-export type AppointmentDocument = Appointment & Document;
+export type AppointmentDocument = HydratedDocument<Appointment>;
 
-@Schema({ 
+@Schema({
   timestamps: true,
   collection: 'appointments',
   versionKey: false,
 })
 export class Appointment {
+  @Prop({ maxlength: 900 }) cancelReason?: string;
+  @Prop({ maxlength: 5000 }) diagnosis?: string;
+  @Prop({ maxlength: 5000 }) prescription?: string;
+  @Prop({ min: 0 }) fee?: number;
+
   @ApiProperty({
     description: 'ID của bác sĩ',
     example: '507f1f77bcf86cd799439011',
@@ -93,3 +98,25 @@ export class Appointment {
 }
 
 export const AppointmentSchema = SchemaFactory.createForClass(Appointment);
+
+AppointmentSchema.index(
+  { doctorId: 1, date: 1, timeSlot: 1 },
+  {
+    name: 'appointment_active_slot_unique_v2',
+    unique: true,
+    partialFilterExpression: {
+      status: {
+        $in: [
+          AppointmentStatus.PENDING,
+          AppointmentStatus.CONFIRMED,
+          AppointmentStatus.IN_PROGRESS,
+        ],
+      },
+    },
+  },
+);
+
+AppointmentSchema.index({ createdAt: -1, _id: 1 });
+AppointmentSchema.index({ customerId: 1, createdAt: -1 });
+AppointmentSchema.index({ planId: 1 });
+AppointmentSchema.index({ date: 1 });

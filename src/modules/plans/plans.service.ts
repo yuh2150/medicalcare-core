@@ -1,4 +1,13 @@
-import { Injectable, Logger, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
+import { dateOnly } from '../../common/utils/booking-time';
+import { CollectionQueryDto } from '../../common/dto/collection-query.dto';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
+import { ClientSession } from 'mongoose';
 import { PlansRepository } from './repositories/plans.repository';
 import { CreatePlanDto, UpdatePlanDto } from './dto';
 import { PlanDocument } from './schemas/plan.schema';
@@ -8,6 +17,10 @@ export class PlansService {
   private readonly logger = new Logger(PlansService.name);
 
   constructor(private readonly plansRepository: PlansRepository) {}
+
+  findPage(query: CollectionQueryDto) {
+    return this.plansRepository.findPage(query);
+  }
 
   async create(createDto: CreatePlanDto): Promise<PlanDocument> {
     this.logger.log(`Creating plan for doctor: ${createDto.doctorId}`);
@@ -27,7 +40,7 @@ export class PlansService {
   async findById(id: string): Promise<PlanDocument> {
     this.logger.log(`Finding plan by ID: ${id}`);
     const plan = await this.plansRepository.findById(id);
-    
+
     if (!plan) {
       throw new NotFoundException('Plan not found');
     }
@@ -72,58 +85,71 @@ export class PlansService {
     return this.plansRepository.count();
   }
 
-  async bookTimeSlot(planId: string, timeSlot: string, userId: string): Promise<PlanDocument> {
-    this.logger.log(`Booking time slot ${timeSlot} in plan ${planId} for user ${userId}`);
+  async bookTimeSlot(
+    planId: string,
+    timeSlot: string,
+    userId: string,
+    session?: ClientSession,
+  ): Promise<PlanDocument> {
+    this.logger.log('Booking time slot');
 
-    const plan = await this.plansRepository.findById(planId);
-    if (!plan) {
-      throw new NotFoundException('Plan not found');
-    }
-
-    const slot = plan.timeSlots.find(ts => ts.time === timeSlot);
-    if (!slot) {
-      throw new NotFoundException('Time slot not found');
-    }
-
-    if (slot.isBooked) {
+    const updatedPlan = await this.plansRepository.reserveTimeSlot(
+      planId,
+      timeSlot,
+      userId,
+      session,
+    );
+    if (!updatedPlan) {
       throw new ConflictException('Time slot is already booked');
     }
-
-    slot.isBooked = true;
-    slot.bookedBy = userId;
-
-    const updatedPlan = await this.plansRepository.update(planId, { timeSlots: plan.timeSlots });
-    this.logger.log(`Successfully booked time slot ${timeSlot} for user ${userId}`);
-    return updatedPlan!;
+    this.logger.log('Time slot booked');
+    return updatedPlan;
   }
 
-  async cancelBooking(planId: string, timeSlot: string, userId: string): Promise<PlanDocument> {
-    this.logger.log(`Canceling booking for time slot ${timeSlot} in plan ${planId} by user ${userId}`);
-
-    const plan = await this.plansRepository.findById(planId);
-    if (!plan) {
-      throw new NotFoundException('Plan not found');
+  async assertSlotMatchesAppointment(
+    planId: string,
+    doctorId: string,
+    date: Date,
+    timeSlot: string,
+    session?: ClientSession,
+  ): Promise<void> {
+    const plan = await this.plansRepository.findById(planId, session);
+    const planDate = plan ? new Date(plan.date) : undefined;
+    const hasMatchingSlot = plan?.timeSlots.some(
+      (slot) => slot.time === timeSlot,
+    );
+    if (
+      !plan ||
+      plan.doctorId.toString() !== doctorId ||
+      !planDate ||
+      planDate.getTime() !== date.getTime() ||
+      !hasMatchingSlot
+    ) {
+      throw new BadRequestException(
+        'Plan must belong to the appointment doctor, date, and time slot',
+      );
     }
+  }
 
-    const slot = plan.timeSlots.find(ts => ts.time === timeSlot);
-    if (!slot) {
-      throw new NotFoundException('Time slot not found');
+  async cancelBooking(
+    planId: string,
+    timeSlot: string,
+    userId: string,
+    session?: ClientSession,
+  ): Promise<PlanDocument> {
+    this.logger.log('Canceling booked time slot');
+
+    const updatedPlan = await this.plansRepository.releaseTimeSlot(
+      planId,
+      timeSlot,
+      userId,
+      session,
+    );
+    if (!updatedPlan) {
+      throw new BadRequestException('Time slot is not booked by this user');
     }
-
-    if (!slot.isBooked) {
-      throw new BadRequestException('Time slot is not booked');
-    }
-
-    if (slot.bookedBy !== userId) {
-      throw new BadRequestException('You can only cancel your own bookings');
-    }
-
-    slot.isBooked = false;
-    slot.bookedBy = undefined;
-
-    const updatedPlan = await this.plansRepository.update(planId, { timeSlots: plan.timeSlots });
     this.logger.log(`Successfully canceled booking for time slot ${timeSlot}`);
-    return updatedPlan!;
+    return updatedPlan;
   }
 
   async getAvailableTimeSlots(planId: string): Promise<string[]> {
@@ -135,32 +161,49 @@ export class PlansService {
     }
 
     const availableSlots = plan.timeSlots
-      .filter(slot => !slot.isBooked)
-      .map(slot => slot.time);
+      .filter((slot) => !slot.isBooked)
+      .map((slot) => slot.time);
 
     this.logger.log(`Found ${availableSlots.length} available time slots`);
     return availableSlots;
   }
 
-  async getUserBookings(userId: string): Promise<PlanDocument[]> {
-    this.logger.log(`Getting bookings for user: ${userId}`);
-    const plans = await this.plansRepository.findByUserId(userId);
-    this.logger.log(`Found ${plans.length} plans with bookings for user: ${userId}`);
-    return plans;
+  async getUserBookings(userId: string, query: CollectionQueryDto) {
+    const page = await this.plansRepository.findPage(query, {
+      timeSlots: { $elemMatch: { bookedBy: userId, isBooked: true } },
+    });
+    return {
+      ...page,
+      data: page.data.map((plan) => ({
+        id: plan._id.toString(),
+        doctorId: plan.doctorId.toString(),
+        date: dateOnly(plan.date),
+        timeSlots: plan.timeSlots.map((slot) => ({
+          time: slot.time,
+          isBooked: slot.isBooked,
+        })),
+      })),
+    };
   }
 
   async findByDate(date: string): Promise<PlanDocument[]> {
     this.logger.log(`Finding plans for date: ${date}`);
-    const searchDate = new Date(date);
+    const searchDate = new Date(dateOnly(date));
     const plans = await this.plansRepository.findByDate(searchDate);
     this.logger.log(`Found ${plans.length} plans for date: ${date}`);
     return plans;
   }
 
-  async findByDateAndDoctor(date: string, doctorId: string): Promise<PlanDocument | null> {
+  async findByDateAndDoctor(
+    date: string,
+    doctorId: string,
+  ): Promise<PlanDocument | null> {
     this.logger.log(`Finding plan for date ${date} and doctor ${doctorId}`);
-    const searchDate = new Date(date);
-    const plan = await this.plansRepository.findByDateAndDoctor(searchDate, doctorId);
+    const searchDate = new Date(dateOnly(date));
+    const plan = await this.plansRepository.findByDateAndDoctor(
+      searchDate,
+      doctorId,
+    );
     if (plan) {
       this.logger.log(`Found plan for date ${date} and doctor ${doctorId}`);
     } else {

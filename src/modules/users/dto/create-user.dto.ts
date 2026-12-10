@@ -1,4 +1,17 @@
-import { IsNotEmpty, IsString, IsEmail, IsOptional, IsEnum, MinLength, MaxLength } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsString,
+  IsPhoneNumber,
+  IsEmail,
+  IsOptional,
+  IsEnum,
+  MinLength,
+  IsByteLength,
+  Matches,
+  MaxLength,
+} from 'class-validator';
+import { Transform } from 'class-transformer';
+import { normalizePhone } from '../../../common/utils/phone';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UserRole } from '../../../enums/user-role.enum';
 import { UserStatus } from '../../../enums/user-status.enum';
@@ -30,21 +43,30 @@ export class CreateUserDto {
     example: '+1234567890',
     pattern: '^\\+?[1-9]\\d{1,14}$',
   })
-  @IsOptional()
-  // @IsNotEmpty({ message: 'Phone number is required' })
+  @IsNotEmpty({ message: 'Phone number is required' })
   @IsString({ message: 'Phone number must be a string' })
-  // @MinLength(10, { message: 'Phone number must be at least 10 characters long' })
-  @MaxLength(15, { message: 'Phone number cannot exceed 15 characters' })
+  @MinLength(10, {
+    message: 'Phone number must be at least 10 characters long',
+  })
+  @MaxLength(16, { message: 'Phone number cannot exceed 15 characters' })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? normalizePhone(value) : value,
+  )
+  @IsPhoneNumber(undefined, { message: 'Please provide a valid phone number' })
   phone: string;
 
   @ApiProperty({
     description: 'User password',
     example: 'password123',
-    minLength: 6,
+    minLength: 12,
   })
   @IsNotEmpty({ message: 'Password is required' })
   @IsString({ message: 'Password must be a string' })
-  @MinLength(6, { message: 'Password must be at least 6 characters long' })
+  @MinLength(12, { message: 'Password must be at least 12 characters long' })
+  @IsByteLength(12, 72, { message: 'Password must not exceed 72 UTF-8 bytes' })
+  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/, {
+    message: 'Password must include lowercase, uppercase and a digit',
+  })
   password: string;
 
   @ApiPropertyOptional({

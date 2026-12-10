@@ -1,17 +1,31 @@
+import { isEmail } from 'class-validator';
+import { normalizePhone } from '../../../common/utils/phone';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document } from 'mongoose';
+import { HydratedDocument } from 'mongoose';
+import * as bcrypt from 'bcryptjs';
 import { ApiProperty } from '@nestjs/swagger';
 import { UserRole } from '../../../enums/user-role.enum';
 import { UserStatus } from '../../../enums/user-status.enum';
 
-export type UserDocument = User & Document;
+export type UserDocument = HydratedDocument<User>;
 
-@Schema({ 
+@Schema({
   timestamps: true,
   collection: 'users',
   versionKey: false,
+  toJSON: {
+    transform: (_doc, ret: Record<string, unknown>) => {
+      ret.id = ret._id;
+      delete ret._id;
+      delete ret.__v;
+      delete ret.password;
+      delete ret.refreshToken;
+      return ret;
+    },
+  },
 })
 export class User {
+  @Prop() deletedAt?: Date;
   @ApiProperty({
     description: 'User full name',
     example: 'John Doe',
@@ -23,12 +37,15 @@ export class User {
     description: 'User email address',
     example: 'user@example.com',
   })
-  @Prop({ 
-    required: true, 
-    unique: true, 
-    lowercase: true, 
+  @Prop({
+    required: true,
+    unique: true,
+    lowercase: true,
     trim: true,
-    match: [/^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/, 'Please enter a valid email']
+    validate: {
+      validator: (value: string) => isEmail(value),
+      message: 'Please enter a valid email',
+    },
   })
   email: string;
 
@@ -40,15 +57,12 @@ export class User {
     required: true,
     unique: true,
     trim: true,
-    match: [/^\+?[1-9]\d{1,14}$/, 'Please enter a valid phone number'],
+    set: normalizePhone,
+    match: [/^\+[1-9]\d{7,14}$/, 'Please enter a valid phone number'],
   })
   phone: string;
 
-  @ApiProperty({
-    description: 'User password',
-    example: 'password123',
-  })
-  @Prop({ required: true, minlength: 6 })
+  @Prop({ required: true, minlength: 12, select: false })
   password: string;
 
   @ApiProperty({
@@ -56,10 +70,10 @@ export class User {
     enum: UserRole,
     example: UserRole.CUSTOMER,
   })
-  @Prop({ 
+  @Prop({
     type: String,
     enum: Object.values(UserRole),
-    default: UserRole.CUSTOMER 
+    default: UserRole.CUSTOMER,
   })
   role: UserRole;
 
@@ -83,6 +97,9 @@ export class User {
   @Prop()
   avatar?: string;
 
+  @Prop({ select: false })
+  refreshToken?: string;
+
   @ApiProperty({
     description: 'Thời gian tạo',
     example: '2025-11-05T10:30:00.000Z',
@@ -97,3 +114,13 @@ export class User {
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);
+
+UserSchema.pre('save', async function hashPassword() {
+  if (!this.isModified('password')) {
+    return;
+  }
+
+  this.password = await bcrypt.hash(this.password, 12);
+});
+
+UserSchema.index({ createdAt: -1, _id: 1 });

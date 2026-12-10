@@ -1,4 +1,10 @@
-import { Injectable, Logger, NotFoundException, ConflictException } from '@nestjs/common';
+import { CollectionQueryDto } from '../../common/dto/collection-query.dto';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ConflictException,
+} from '@nestjs/common';
 import { SpecialistsRepository } from './repositories/specialists.repository';
 import { CreateSpecialistDto, UpdateSpecialistDto } from './dto';
 import { SpecialistDocument } from './schemas/specialist.schema';
@@ -9,11 +15,17 @@ export class SpecialistsService {
 
   constructor(private readonly specialistsRepository: SpecialistsRepository) {}
 
+  findPage(query: CollectionQueryDto) {
+    return this.specialistsRepository.findPage(query);
+  }
+
   async create(createDto: CreateSpecialistDto): Promise<SpecialistDocument> {
     this.logger.log(`Creating specialist: ${createDto.name}`);
 
     // Check if specialist with same name already exists
-    const existingSpecialist = await this.specialistsRepository.findByName(createDto.name);
+    const existingSpecialist = await this.specialistsRepository.findByName(
+      createDto.name,
+    );
     if (existingSpecialist) {
       throw new ConflictException('Specialist with this name already exists');
     }
@@ -38,7 +50,7 @@ export class SpecialistsService {
   async findById(id: string): Promise<SpecialistDocument> {
     this.logger.log(`Finding specialist by ID: ${id}`);
     const specialist = await this.specialistsRepository.findById(id);
-    
+
     if (!specialist) {
       throw new NotFoundException('Specialist not found');
     }
@@ -47,7 +59,10 @@ export class SpecialistsService {
     return specialist;
   }
 
-  async update(id: string, updateDto: UpdateSpecialistDto): Promise<SpecialistDocument> {
+  async update(
+    id: string,
+    updateDto: UpdateSpecialistDto,
+  ): Promise<SpecialistDocument> {
     this.logger.log(`Updating specialist: ${id}`);
 
     // Check if specialist exists
@@ -58,13 +73,18 @@ export class SpecialistsService {
 
     // Check if name is being updated and if it conflicts with another specialist
     if (updateDto.name && updateDto.name !== existingSpecialist.name) {
-      const conflictingSpecialist = await this.specialistsRepository.findByName(updateDto.name);
+      const conflictingSpecialist = await this.specialistsRepository.findByName(
+        updateDto.name,
+      );
       if (conflictingSpecialist && conflictingSpecialist.id !== id) {
         throw new ConflictException('Specialist with this name already exists');
       }
     }
 
-    const updatedSpecialist = await this.specialistsRepository.update(id, updateDto);
+    const updatedSpecialist = await this.specialistsRepository.update(
+      id,
+      updateDto,
+    );
     this.logger.log(`Successfully updated specialist: ${id}`);
     return updatedSpecialist!;
   }

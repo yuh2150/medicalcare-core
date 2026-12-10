@@ -1,16 +1,18 @@
+import { isEmail } from 'class-validator';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { HydratedDocument, Types } from 'mongoose';
 import { ApiProperty } from '@nestjs/swagger';
 import { DoctorStatus } from '../../../enums/doctor-status.enum';
 
-export type DoctorDocument = Doctor & Document;
+export type DoctorDocument = HydratedDocument<Doctor>;
 
-@Schema({ 
+@Schema({
   timestamps: true,
   collection: 'doctors',
   versionKey: false,
 })
 export class Doctor {
+  @Prop() deletedAt?: Date;
   @ApiProperty({
     description: 'Tên bác sĩ',
     example: 'BS. Nguyễn Văn A',
@@ -23,11 +25,14 @@ export class Doctor {
     example: 'doctor@hospital.com',
     required: false,
   })
-  @Prop({ 
+  @Prop({
     required: false,
     lowercase: true,
     trim: true,
-    match: [/^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/, 'Please enter a valid email']
+    validate: {
+      validator: (value: string) => isEmail(value),
+      message: 'Please enter a valid email',
+    },
   })
   email?: string;
 
@@ -54,9 +59,17 @@ export class Doctor {
     description: 'Học hàm',
     example: 'Tiến sĩ',
   })
-  @Prop({ 
-    required: true, 
-    enum: ['Giáo sư', 'Phó Giáo sư', 'Tiến sĩ', 'Thạc sĩ', 'Bác sĩ', 'Bác sĩ Chuyên khoa I', 'Bác sĩ Chuyên khoa II'] 
+  @Prop({
+    required: true,
+    enum: [
+      'Giáo sư',
+      'Phó Giáo sư',
+      'Tiến sĩ',
+      'Thạc sĩ',
+      'Bác sĩ',
+      'Bác sĩ Chuyên khoa I',
+      'Bác sĩ Chuyên khoa II',
+    ],
   })
   academicTitle: string;
 
@@ -64,9 +77,14 @@ export class Doctor {
     description: 'Học vị',
     example: 'Tiến sĩ Y khoa',
   })
-  @Prop({ 
+  @Prop({
     required: true,
-    enum: ['Tiến sĩ Y khoa', 'Thạc sĩ Y khoa', 'Bác sĩ Y khoa', 'Cử nhân Y khoa'] 
+    enum: [
+      'Tiến sĩ Y khoa',
+      'Thạc sĩ Y khoa',
+      'Bác sĩ Y khoa',
+      'Cử nhân Y khoa',
+    ],
   })
   academicDegree: string;
 
@@ -75,7 +93,7 @@ export class Doctor {
     example: 'Bác sĩ có nhiều năm kinh nghiệm trong lĩnh vực tim mạch',
     required: false,
   })
-  @Prop({ trim: true, maxlength: 1000 })
+  @Prop({ trim: true, maxlength: 5000 })
   description?: string;
 
   @ApiProperty({
@@ -152,3 +170,6 @@ export class Doctor {
 }
 
 export const DoctorSchema = SchemaFactory.createForClass(Doctor);
+
+DoctorSchema.index({ createdAt: -1, _id: 1 });
+DoctorSchema.index({ specialtyId: 1, createdAt: -1 });

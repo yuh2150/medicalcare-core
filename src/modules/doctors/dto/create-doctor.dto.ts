@@ -1,8 +1,8 @@
-import { 
-  IsNotEmpty, 
-  IsString, 
-  IsOptional, 
-  MaxLength, 
+import {
+  IsNotEmpty,
+  IsString,
+  IsOptional,
+  MaxLength,
   MinLength,
   IsEnum,
   IsMongoId,
@@ -15,6 +15,10 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { DoctorStatus } from '../../../enums/doctor-status.enum';
+import {
+  trimLowercaseString,
+  trimString,
+} from '../../../common/utils/transformers';
 
 export enum AcademicTitle {
   PROFESSOR = 'Giáo sư',
@@ -23,14 +27,14 @@ export enum AcademicTitle {
   MASTER = 'Thạc sĩ',
   PHYSICIAN = 'Bác sĩ',
   SPECIALIST_I = 'Bác sĩ Chuyên khoa I',
-  SPECIALIST_II = 'Bác sĩ Chuyên khoa II'
+  SPECIALIST_II = 'Bác sĩ Chuyên khoa II',
 }
 
 export enum AcademicDegree {
   PHD_MEDICINE = 'Tiến sĩ Y khoa',
   MASTER_MEDICINE = 'Thạc sĩ Y khoa',
   DOCTOR_MEDICINE = 'Bác sĩ Y khoa',
-  BACHELOR_MEDICINE = 'Cử nhân Y khoa'
+  BACHELOR_MEDICINE = 'Cử nhân Y khoa',
 }
 
 export class CreateDoctorDto {
@@ -44,7 +48,7 @@ export class CreateDoctorDto {
   @IsString({ message: 'Doctor name must be a string' })
   @MinLength(2, { message: 'Doctor name must be at least 2 characters' })
   @MaxLength(100, { message: 'Doctor name cannot exceed 100 characters' })
-  @Transform(({ value }) => value?.trim())
+  @Transform(trimString)
   name: string;
 
   @ApiPropertyOptional({
@@ -54,7 +58,7 @@ export class CreateDoctorDto {
   })
   @IsOptional()
   @IsEmail({}, { message: 'Please provide a valid email' })
-  @Transform(({ value }) => value?.trim()?.toLowerCase())
+  @Transform(trimLowercaseString)
   email?: string;
 
   @ApiPropertyOptional({
@@ -64,8 +68,10 @@ export class CreateDoctorDto {
   })
   @IsOptional()
   @IsString({ message: 'Phone number must be a string' })
-  @Matches(/^\+?[1-9]\d{1,14}$/, { message: 'Please provide a valid phone number' })
-  @Transform(({ value }) => value?.trim())
+  @Matches(/^\+?[1-9]\d{1,14}$/, {
+    message: 'Please provide a valid phone number',
+  })
+  @Transform(trimString)
   phone?: string;
 
   @ApiProperty({
@@ -97,12 +103,12 @@ export class CreateDoctorDto {
   @ApiPropertyOptional({
     description: 'Mô tả về bác sĩ',
     example: 'Bác sĩ có nhiều năm kinh nghiệm trong lĩnh vực tim mạch',
-    maxLength: 1000,
+    maxLength: 5000,
   })
   @IsOptional()
   @IsString({ message: 'Description must be a string' })
-  @MaxLength(1000, { message: 'Description cannot exceed 1000 characters' })
-  @Transform(({ value }) => value?.trim())
+  @MaxLength(5000, { message: 'Description cannot exceed 5000 characters' })
+  @Transform(trimString)
   description?: string;
 
   @ApiPropertyOptional({
@@ -113,7 +119,7 @@ export class CreateDoctorDto {
   @IsOptional()
   @IsString({ message: 'Membership must be a string' })
   @MaxLength(500, { message: 'Membership cannot exceed 500 characters' })
-  @Transform(({ value }) => value?.trim())
+  @Transform(trimString)
   membership?: string;
 
   @ApiPropertyOptional({
@@ -124,7 +130,7 @@ export class CreateDoctorDto {
   @IsOptional()
   @IsString({ message: 'Training must be a string' })
   @MaxLength(1000, { message: 'Training cannot exceed 1000 characters' })
-  @Transform(({ value }) => value?.trim())
+  @Transform(trimString)
   training?: string;
 
   @ApiPropertyOptional({
@@ -135,7 +141,7 @@ export class CreateDoctorDto {
   @IsOptional()
   @IsString({ message: 'Experience must be a string' })
   @MaxLength(1000, { message: 'Experience cannot exceed 1000 characters' })
-  @Transform(({ value }) => value?.trim())
+  @Transform(trimString)
   experience?: string;
 
   @ApiPropertyOptional({
@@ -145,8 +151,10 @@ export class CreateDoctorDto {
   })
   @IsOptional()
   @IsString({ message: 'Profile image must be a string' })
-  @MaxLength(500, { message: 'Profile image path cannot exceed 500 characters' })
-  @Transform(({ value }) => value?.trim())
+  @MaxLength(500, {
+    message: 'Profile image path cannot exceed 500 characters',
+  })
+  @Transform(trimString)
   avatar?: string;
 
   @ApiPropertyOptional({

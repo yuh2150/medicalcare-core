@@ -32,9 +32,6 @@ export class AppointmentPlanTimeSlotResponseDto {
 
   @ApiProperty({ example: false })
   isBooked: boolean;
-
-  @ApiPropertyOptional({ example: 'customerId', nullable: true })
-  bookedBy?: string | null;
 }
 
 export class AppointmentPlanRefResponseDto {
@@ -49,6 +46,11 @@ export class AppointmentPlanRefResponseDto {
 }
 
 export class AppointmentDetailResponseDto {
+  @ApiPropertyOptional() cancelReason?: string;
+  @ApiPropertyOptional() diagnosis?: string;
+  @ApiPropertyOptional() prescription?: string;
+  @ApiPropertyOptional() fee?: number;
+
   @ApiProperty({ example: 'appointmentId' })
   _id: string;
 
