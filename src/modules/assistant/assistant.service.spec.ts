@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AssistantService } from './assistant.service';
 import { AssistantRepository } from './assistant.repository';
 import { AssistantEvidenceService } from './assistant-evidence.service';
@@ -40,7 +41,26 @@ describe('assistant authorization and mutations', () => {
       {} as DoctorsService,
       {} as SpecialistsService,
       {} as PlansService,
+      new ConfigService({ ASSISTANT_CLINICAL_ENABLED: 'true' }),
     );
+  });
+  it('keeps clinical tools disabled even for an admin without explicit approval configuration', async () => {
+    const closed = new AssistantService(
+      repo as unknown as AssistantRepository,
+      {} as AssistantEvidenceService,
+      appointments as unknown as AppointmentsService,
+      {} as DoctorsService,
+      {} as SpecialistsService,
+      {} as PlansService,
+      new ConfigService(),
+    );
+    const admin = { ...actor, role: UserRole.ADMIN };
+    expect(
+      closed.catalog(admin).some((item) => item.group === 'clinical'),
+    ).toBe(false);
+    await expect(
+      closed.run({ tool: 'draft_clinical_note' }, admin),
+    ).rejects.toThrow('Clinical features are disabled');
   });
   it('does not expose clinical tools to customers', () => {
     expect(

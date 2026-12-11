@@ -30,6 +30,13 @@ export class AppointmentsRepository {
     @InjectModel(User.name) private readonly userModel: Model<User>,
   ) {}
 
+  findByBookingRequest(key: string) {
+    return this.appointmentModel
+      .findOne({ bookingRequestKey: key })
+      .select('+bookingRequestHash +bookingRequestKey')
+      .exec();
+  }
+
   async findPage(query: CollectionQueryDto) {
     const filter: QueryFilter<Appointment> = {};
     if (query.search) {

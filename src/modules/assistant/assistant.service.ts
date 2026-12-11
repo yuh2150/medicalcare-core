@@ -4,7 +4,9 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AssistantRepository } from './assistant.repository';
 import { AssistantEvidenceService } from './assistant-evidence.service';
 import {
@@ -37,31 +39,39 @@ export class AssistantService {
     private readonly doctors: DoctorsService,
     private readonly specialties: SpecialistsService,
     private readonly plans: PlansService,
+    private readonly config: ConfigService = new ConfigService(),
   ) {}
 
   catalog(actor: AuthenticatedUser) {
     return ALL_TOOLS.filter(
-      (tool) =>
-        !CLINICAL_TOOLS.includes(tool as (typeof CLINICAL_TOOLS)[number]) ||
-        actor.role === UserRole.DOCTOR ||
-        actor.role === UserRole.ADMIN,
-    ).map((name) => ({
-      name,
-      group: CLINICAL_TOOLS.includes(name as (typeof CLINICAL_TOOLS)[number])
-        ? 'clinical'
-        : [
-              'collect_symptoms',
-              'check_red_flags',
-              'triage_patient',
-              'calculate_bmi',
-              'get_vital_signs',
-              'get_medical_history',
-              'check_allergies',
-              'recommend_health_screening',
-            ].includes(name)
-          ? 'health'
-          : 'booking',
-    }));
+      (tool) => tool !== 'recommend_health_screening' || this.clinicalEnabled(),
+    )
+      .filter(
+        (tool) =>
+          !CLINICAL_TOOLS.includes(tool as (typeof CLINICAL_TOOLS)[number]) ||
+          (this.clinicalEnabled() &&
+            (actor.role === UserRole.DOCTOR || actor.role === UserRole.ADMIN)),
+      )
+      .map((name) => ({
+        name,
+        group: CLINICAL_TOOLS.includes(name as (typeof CLINICAL_TOOLS)[number])
+          ? 'clinical'
+          : [
+                'collect_symptoms',
+                'check_red_flags',
+                'triage_patient',
+                'calculate_bmi',
+                'get_vital_signs',
+                'get_medical_history',
+                'check_allergies',
+                'recommend_health_screening',
+              ].includes(name)
+            ? 'health'
+            : 'booking',
+      }));
+  }
+  private clinicalEnabled() {
+    return this.config.get<string>('ASSISTANT_CLINICAL_ENABLED') === 'true';
   }
   private clinician(actor: AuthenticatedUser) {
     if (![UserRole.DOCTOR, UserRole.ADMIN].includes(actor.role))
@@ -214,8 +224,20 @@ export class AssistantService {
     return record;
   }
 
-  async run(dto: AssistantRunDto, actor: AuthenticatedUser): Promise<unknown> {
+  async run(
+    dto: AssistantRunDto,
+    actor: AuthenticatedUser,
+    idempotencyKey?: string,
+  ): Promise<unknown> {
     const tool = dto.tool;
+    if (
+      (CLINICAL_TOOLS.includes(tool as (typeof CLINICAL_TOOLS)[number]) ||
+        tool === 'recommend_health_screening') &&
+      !this.clinicalEnabled()
+    )
+      throw new ServiceUnavailableException(
+        'Clinical features are disabled pending independent review',
+      );
     if (!this.catalog(actor).some((item) => item.name === tool))
       throw new ForbiddenException('Tool is not allowed');
     if (tool === 'search_doctors') {
@@ -256,7 +278,9 @@ export class AssistantService {
         .toLowerCase();
       if (assessSymptoms({ description: text }).urgency === 'emergency')
         return assessSymptoms({ description: text });
-      const routes = await this.repo.specialtyRoutes();
+      const routes = this.clinicalEnabled()
+        ? await this.repo.specialtyRoutes()
+        : [];
       const matching = routes.filter((route) =>
         text.includes(route.phrase.normalize('NFC').toLowerCase()),
       );
@@ -325,6 +349,7 @@ export class AssistantService {
           reason: dto.reason,
         },
         actor,
+        idempotencyKey,
       );
     }
     if (tool === 'appointment_reminder') {

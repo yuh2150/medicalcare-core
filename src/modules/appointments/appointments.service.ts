@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { assertFutureSlot, dateOnly } from '../../common/utils/booking-time';
 import { CollectionQueryDto } from '../../common/dto/collection-query.dto';
 import {
@@ -201,6 +202,7 @@ export class AppointmentsService {
   async create(
     createDto: CreateAppointmentDto,
     actor: AuthenticatedUser,
+    idempotencyKey?: string,
   ): Promise<AppointmentCreatedResponseDto> {
     const customerId =
       actor.role === UserRole.ADMIN ? createDto.customerId : actor.id;
@@ -210,6 +212,38 @@ export class AppointmentsService {
       );
     }
 
+    let requestKey: string | undefined;
+    let requestHash: string | undefined;
+    const replay = async () => {
+      if (!requestKey) return null;
+      const prior =
+        await this.appointmentsRepository.findByBookingRequest(requestKey);
+      if (!prior) return null;
+      if (prior.bookingRequestHash !== requestHash)
+        throw new ConflictException('Idempotency key payload mismatch');
+      return this.toCreatedResponseDto(prior);
+    };
+    if (idempotencyKey !== undefined) {
+      if (!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))
+        throw new BadRequestException('Invalid Idempotency-Key');
+      requestKey = createHash('sha256')
+        .update(actor.id + '\0' + idempotencyKey)
+        .digest('hex');
+      requestHash = createHash('sha256')
+        .update(
+          JSON.stringify({
+            customerId,
+            doctorId: createDto.doctorId,
+            planId: createDto.planId,
+            date: createDto.date,
+            timeSlot: createDto.timeSlot,
+            reason: createDto.reason ?? null,
+          }),
+        )
+        .digest('hex');
+      const receipt = await replay();
+      if (receipt) return receipt;
+    }
     assertFutureSlot(createDto.date, createDto.timeSlot);
     const appointmentDate = this.toDateOnly(createDto.date);
     const appointmentDto: CreateAppointmentDto = {
@@ -228,6 +262,8 @@ export class AppointmentsService {
       );
 
     if (conflictingAppointments.length > 0) {
+      const receipt = await replay();
+      if (receipt) return receipt;
       throw new ConflictException('Time slot is already booked');
     }
 
@@ -252,8 +288,16 @@ export class AppointmentsService {
           appointmentDto,
           session,
         );
+        if (requestKey) {
+          appointment.bookingRequestKey = requestKey;
+          appointment.bookingRequestHash = requestHash;
+          await appointment.save({ session });
+        }
       });
     } catch (error: unknown) {
+      // A concurrent request may have committed before this transaction observed a reserved slot.
+      const receipt = await replay();
+      if (receipt) return receipt;
       if (this.isDuplicateKeyError(error)) {
         throw new ConflictException('Time slot is already booked');
       }

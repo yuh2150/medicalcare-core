@@ -11,6 +11,8 @@ export type AppointmentDocument = HydratedDocument<Appointment>;
   versionKey: false,
 })
 export class Appointment {
+  @Prop({ select: false }) bookingRequestKey?: string;
+  @Prop({ select: false }) bookingRequestHash?: string;
   @Prop({ maxlength: 900 }) cancelReason?: string;
   @Prop({ maxlength: 5000 }) diagnosis?: string;
   @Prop({ maxlength: 5000 }) prescription?: string;
@@ -116,6 +118,10 @@ AppointmentSchema.index(
   },
 );
 
+AppointmentSchema.index(
+  { bookingRequestKey: 1 },
+  { unique: true, sparse: true, name: 'appointment_booking_request_unique' },
+);
 AppointmentSchema.index({ createdAt: -1, _id: 1 });
 AppointmentSchema.index({ customerId: 1, createdAt: -1 });
 AppointmentSchema.index({ planId: 1 });

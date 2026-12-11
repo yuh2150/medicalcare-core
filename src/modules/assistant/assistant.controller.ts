@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   Param,
   Post,
   Put,
@@ -37,10 +38,11 @@ export class AssistantController {
     return this.service.health(actor);
   }
   @Post('run') run(
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Body() dto: AssistantRunDto,
     @GetUser() actor: AuthenticatedUser,
   ) {
-    return this.service.run(dto, actor);
+    return this.service.run(dto, actor, idempotencyKey);
   }
   @Put('health-record') saveHealth(
     @Body() dto: HealthRecordDto,

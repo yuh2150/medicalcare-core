@@ -53,6 +53,7 @@ describe('Assistant persisted workflows', () => {
       .auth(token(user), { type: 'bearer' });
   beforeAll(async () => {
     process.env.NODE_ENV = 'test';
+    process.env.ASSISTANT_CLINICAL_ENABLED = 'true'; // isolated consent/review fixtures only
     process.env.JWT_ACCESS_SECRET =
       'assistant-test-access-secret-at-least-32-characters';
     process.env.JWT_REFRESH_SECRET =
