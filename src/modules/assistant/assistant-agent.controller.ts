@@ -53,7 +53,7 @@ export class AssistantAgentController {
       const response = await fetch(origin.origin + '/api/v1/agent' + path, {
         method,
         redirect: 'error',
-        signal: AbortSignal.timeout(25000),
+        signal: AbortSignal.timeout(65000),
         headers: {
           Authorization: authorization || '',
           'Content-Type': 'application/json',
@@ -64,7 +64,9 @@ export class AssistantAgentController {
       const data: unknown = await response.json();
       if (!response.ok)
         throw new HttpException(
-          'Agent request failed; reload state before retrying a write',
+          response.status === 429
+            ? 'Trợ lý AI đang đạt hạn mức sử dụng. Vui lòng thử lại sau khoảng một phút.'
+            : 'Agent request failed; reload state before retrying a write',
           [400, 401, 403, 404, 409, 422, 429, 503, 504].includes(
             response.status,
           )

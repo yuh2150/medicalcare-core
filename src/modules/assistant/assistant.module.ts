@@ -1,3 +1,5 @@
+import { AssistantRagDemoController } from './assistant-rag-demo.controller';
+import { SkinResearchController } from './skin-research.controller';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AuthModule } from '../auth/auth.module';
@@ -45,7 +47,12 @@ import { AssistantEvidenceService } from './assistant-evidence.service';
       { name: User.name, schema: UserSchema },
     ]),
   ],
-  controllers: [AssistantController, AssistantAgentController],
+  controllers: [
+    AssistantController,
+    AssistantAgentController,
+    AssistantRagDemoController,
+    SkinResearchController,
+  ],
   providers: [AssistantService, AssistantRepository, AssistantEvidenceService],
 })
 export class AssistantModule {}

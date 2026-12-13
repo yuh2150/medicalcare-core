@@ -4,6 +4,7 @@ import {
   AssistantDraftSchema,
   AssistantSpecialtyRouteSchema,
 } from '../modules/assistant/assistant.schemas';
+import { ManagedDocumentSchema } from '../modules/documents/document.schema';
 import {
   ArticleSchema,
   AuditSchema,
@@ -19,6 +20,7 @@ import { PlanSchema } from '../modules/plans/schemas/plan.schema';
 import { AppointmentSchema } from '../modules/appointments/schemas/appointment.schema';
 
 const definitions = [
+  { collection: 'documents', schema: ManagedDocumentSchema },
   {
     collection: 'assistant_specialty_routes',
     schema: AssistantSpecialtyRouteSchema,

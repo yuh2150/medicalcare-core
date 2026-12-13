@@ -1,4 +1,5 @@
 import { AssistantModule } from './modules/assistant/assistant.module';
+import { DocumentsModule } from './modules/documents/documents.module';
 import { ContentModule } from './modules/content/content.module';
 import { IndexReadinessService } from './config/index-readiness.service';
 import { Module, Logger } from '@nestjs/common';
@@ -49,6 +50,7 @@ import { HealthModule } from './modules/health/health.module';
     DashboardModule, // Dashboard metrics
     HealthModule,
     ContentModule,
+    DocumentsModule,
     AssistantModule,
   ],
   controllers: [AppController],

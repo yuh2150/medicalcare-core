@@ -4,7 +4,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import * as jwt from 'jsonwebtoken';
+import { medicalAiToken } from '../../common/utils/medical-ai-token';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 
 @Injectable()
@@ -17,13 +17,17 @@ export class AssistantEvidenceService {
     actor: AuthenticatedUser,
   ): Promise<Record<string, unknown>> {
     const origin = this.config.get<string>('MEDICAL_AI_URL');
-    const secret = this.config.get<string>('MEDICAL_AI_JWT_SECRET');
-    const issuer = this.config.get<string>('MEDICAL_AI_JWT_ISSUER');
-    const audience = this.config.get<string>('MEDICAL_AI_JWT_AUDIENCE');
-    if (!origin || !secret || !issuer || !audience)
+    if (!origin)
       throw new ServiceUnavailableException(
         'Medical AI integration is not configured',
       );
+    const token = medicalAiToken(
+      this.config,
+      actor.id,
+      ['service'],
+      'internal:write rag:read claims:verify kg:read',
+      'Medical AI integration is not configured',
+    );
     const parsed = new URL(origin);
     if (
       parsed.username ||
@@ -38,16 +42,6 @@ export class AssistantEvidenceService {
       );
     const tenant = this.config.get<string>('MEDICAL_AI_TENANT_ID') || 'default';
     // Server creates a bounded audience-specific credential; the browser token is never forwarded.
-    const token = jwt.sign(
-      {
-        sub: actor.id,
-        tenant_id: tenant,
-        roles: ['service'],
-        scope: 'internal:write rag:read claims:verify kg:read',
-      },
-      secret,
-      { issuer, audience, expiresIn: 60, algorithm: 'HS256' },
-    );
     const message =
       tool === 'query_knowledge_graph'
         ? `knowledge graph: ${query}`
