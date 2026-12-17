@@ -7,3 +7,15 @@ dist
 coverage
 .cache
 .venv
+*.log
+*.tsbuildinfo
+verification
+reports
+artifacts
+data
+logs
+tmp
+temp
+*.pem
+*.key
+*.pfx

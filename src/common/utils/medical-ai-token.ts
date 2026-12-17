@@ -13,7 +13,14 @@ export function medicalAiToken(
   const secret = config.get<string>('MEDICAL_AI_JWT_SECRET');
   const issuer = config.get<string>('MEDICAL_AI_JWT_ISSUER');
   const audience = config.get<string>('MEDICAL_AI_JWT_AUDIENCE');
-  if (!secret || !issuer || !audience)
+  if (
+    !secret ||
+    secret.length < 32 ||
+    secret.toLowerCase().startsWith('replace_with_') ||
+    secret.toLowerCase().startsWith('change_me') ||
+    !issuer ||
+    !audience
+  )
     throw new ServiceUnavailableException(unavailableMessage);
   return jwt.sign(
     {

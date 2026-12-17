@@ -13,6 +13,7 @@ import { User } from '../src/modules/users/schemas/user.schema';
 import { ManagedDocument } from '../src/modules/documents/document.schema';
 import { DocumentsService } from '../src/modules/documents/documents.service';
 import { DocumentsGateway } from '../src/modules/documents/documents.gateway';
+import { AiRateLimitGuard } from '../src/modules/auth/guards/ai-rate-limit.guard';
 import { JwtUtilService } from '../src/utils/jwt.service';
 import { UserRole } from '../src/enums/user-role.enum';
 import { UserStatus } from '../src/enums/user-status.enum';
@@ -65,25 +66,31 @@ describe('Admin documents HTTP -> Mongo -> canonical AI -> storage/Qdrant', () =
       });
     });
     process.env.MEDICAL_AI_URL = `http://127.0.0.1:${port}`;
-    const aiRoot = resolve(process.cwd(), '../medicalcare-ai');
-    ai = spawn(
-      join(aiRoot, '.venv/Scripts/python.exe'),
-      ['-m', 'tests.rag.managed_fixture'],
-      {
-        cwd: aiRoot,
-        windowsHide: true,
-        stdio: 'pipe',
-        env: {
-          ...process.env,
-          PYTHONPATH: join(aiRoot, 'src'),
-          JWT_SECRET: process.env.MEDICAL_AI_JWT_SECRET,
-          JWT_ISSUER: 'managed-test',
-          JWT_AUDIENCE: 'medical-ai-test',
-          DEV_AUTH_BYPASS: 'false',
-          MANAGED_TEST_PORT: String(port),
-        },
+    const aiRoot =
+      process.env.MEDICAL_AI_TEST_ROOT ||
+      resolve(process.cwd(), '../medicalcare-ai');
+    const python =
+      process.env.MEDICAL_AI_TEST_PYTHON ||
+      join(
+        aiRoot,
+        process.platform === 'win32'
+          ? '.venv/Scripts/python.exe'
+          : '.venv/bin/python',
+      );
+    ai = spawn(python, ['-m', 'tests.rag.managed_fixture'], {
+      cwd: aiRoot,
+      windowsHide: true,
+      stdio: 'pipe',
+      env: {
+        ...process.env,
+        PYTHONPATH: join(aiRoot, 'src'),
+        JWT_SECRET: process.env.MEDICAL_AI_JWT_SECRET,
+        JWT_ISSUER: 'managed-test',
+        JWT_AUDIENCE: 'medical-ai-test',
+        DEV_AUTH_BYPASS: 'false',
+        MANAGED_TEST_PORT: String(port),
       },
-    );
+    });
     let startupError = '';
     ai.stderr?.on('data', (data: Buffer) => {
       startupError += data.toString();
@@ -116,7 +123,10 @@ describe('Admin documents HTTP -> Mongo -> canonical AI -> storage/Qdrant', () =
     const { AppModule } = await import('../src/app.module');
     const module = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideGuard(AiRateLimitGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
     app = module.createNestApplication<NestExpressApplication>();
     configureApp(app, { enableSwagger: false });
     await app.init();

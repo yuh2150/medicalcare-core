@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { AiRateLimitGuard } from '../auth/guards/ai-rate-limit.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { UserRole } from '../../enums/user-role.enum';
@@ -38,6 +39,7 @@ export class DocumentsController {
     return this.documents.list(query);
   }
   @Post()
+  @UseGuards(AiRateLimitGuard)
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { fileSize: 20 * 1024 * 1024, files: 1, fields: 1 },
@@ -79,7 +81,10 @@ export class DocumentsController {
   ) {
     return this.documents.remove(id, actor);
   }
-  @Post(':id/retry') @HttpCode(202) retry(
+  @Post(':id/retry')
+  @UseGuards(AiRateLimitGuard)
+  @HttpCode(202)
+  retry(
     @Param('id', ObjectIdValidationPipe) id: string,
     @GetUser() actor: AuthenticatedUser,
   ) {

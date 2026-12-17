@@ -19,6 +19,13 @@ end
 return { count, redis.call('PTTL', KEYS[1]) }
 `;
 
+export interface RateLimitOptions {
+  maxAttempts?: number;
+  windowMs?: number;
+  errorMessage?: string;
+  unavailableMessage?: string;
+}
+
 @Injectable()
 export class AuthRateLimitService implements OnModuleDestroy {
   private readonly logger = new Logger(AuthRateLimitService.name);
@@ -27,7 +34,15 @@ export class AuthRateLimitService implements OnModuleDestroy {
 
   constructor(@Inject(AUTH_RATE_LIMIT_REDIS) private readonly redis: Redis) {}
 
-  async consume(key: string): Promise<void> {
+  async consume(key: string, options?: RateLimitOptions): Promise<void> {
+    const maxAttempts = options?.maxAttempts ?? this.maxAttempts;
+    const windowMs = options?.windowMs ?? this.windowMs;
+    const errorMessage =
+      options?.errorMessage ?? 'Too many authentication attempts';
+    const unavailableMessage =
+      options?.unavailableMessage ??
+      'Authentication is temporarily unavailable';
+
     try {
       if (this.redis.status === 'wait') {
         await this.redis.connect();
@@ -37,25 +52,20 @@ export class AuthRateLimitService implements OnModuleDestroy {
         RATE_LIMIT_SCRIPT,
         1,
         key,
-        this.windowMs,
+        windowMs,
       );
       const count = this.getCount(result);
 
-      if (count > this.maxAttempts) {
-        throw new HttpException(
-          'Too many authentication attempts',
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
+      if (count > maxAttempts) {
+        throw new HttpException(errorMessage, HttpStatus.TOO_MANY_REQUESTS);
       }
     } catch (error: unknown) {
       if (error instanceof HttpException && error.getStatus() === 429) {
         throw error;
       }
 
-      this.logger.error('Authentication rate limit store is unavailable');
-      throw new ServiceUnavailableException(
-        'Authentication is temporarily unavailable',
-      );
+      this.logger.error('Rate limit store is unavailable');
+      throw new ServiceUnavailableException(unavailableMessage);
     }
   }
 

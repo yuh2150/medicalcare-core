@@ -117,6 +117,19 @@ export class AppointmentsController {
     return this.appointmentsService.findPage(query);
   }
 
+  @Get('doctor/me')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.DOCTOR)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Get appointments for the authenticated doctor' })
+  @ApiPageResponse(AppointmentDetailResponseDto)
+  async findMyDoctorAppointments(
+    @GetUser() user: AuthenticatedUser,
+    @Query() query: CollectionQueryDto,
+  ) {
+    return this.appointmentsService.findByDoctorEmailForActor(user, query);
+  }
+
   @Get('doctor/:doctorId')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
@@ -204,7 +217,7 @@ export class AppointmentsController {
 
   @Put(':id/confirm')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.DOCTOR)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Confirm or change appointment status' })
   @ApiParam({ name: 'id', description: 'Appointment ID' })
@@ -218,11 +231,12 @@ export class AppointmentsController {
   async confirmAppointment(
     @Param('id', ObjectIdValidationPipe) id: string,
     @Body(ValidationPipe) confirmDto: ConfirmAppointmentDto,
+    @GetUser() user: AuthenticatedUser,
   ) {
     this.logger.log(
       `Confirming appointment: ${id} with status: ${confirmDto.status}`,
     );
-    return this.appointmentsService.confirmAppointment(id, confirmDto);
+    return this.appointmentsService.confirmAppointment(id, confirmDto, user);
   }
 
   @Put(':id/cancel')

@@ -1,12 +1,13 @@
-import { IsString, IsNotEmpty } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
+import { IsOptional, IsString } from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 
 export class RefreshTokenDto {
-  @ApiProperty({
-    description: 'JWT refresh token',
+  @ApiPropertyOptional({
+    description:
+      'JWT refresh token (optional when supplied via HttpOnly mc_refresh_token cookie)',
     example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
   })
-  @IsNotEmpty({ message: 'Refresh token is required' })
+  @IsOptional()
   @IsString({ message: 'Refresh token must be a string' })
-  refreshToken: string;
+  refreshToken?: string;
 }

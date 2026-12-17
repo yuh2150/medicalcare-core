@@ -65,15 +65,18 @@ export class DoctorsController {
     fallbackSpecialty?: { id: string; name: string },
   ): DoctorSummaryResponseDto {
     const specialty = this.getSpecialtyReference(doctor.specialtyId);
+    const raw = doctor.toObject<Doctor>() as unknown as Record<string, unknown>;
+    delete raw.email;
+    delete raw.phone;
     return {
-      ...doctor.toObject<Doctor>(),
+      ...(raw as unknown as Doctor),
       id: doctor._id.toString(),
       _id: doctor._id.toString(),
       doctorId: doctor._id.toString(),
       name: doctor.name,
       specialtyId: fallbackSpecialty?.id ?? specialty.id,
       specialtyName: fallbackSpecialty?.name ?? specialty.name,
-      phone: doctor.phone ?? null,
+      phone: null,
       status: doctor.status,
     };
   }
@@ -107,7 +110,7 @@ export class DoctorsController {
   @ApiResponse({ status: 201, description: 'Doctor created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
   @ApiResponse({ status: 409, description: 'Doctor already exists' })
-  async create(@Body(ValidationPipe) createDto: CreateDoctorDto) {
+  async create(@Body() createDto: CreateDoctorDto) {
     this.logger.log('Creating doctor');
     const created = await this.doctorsService.create(createDto);
     return this.toSummary(
@@ -187,12 +190,15 @@ export class DoctorsController {
   }
 
   @Get('email/:email')
-  @ApiOperation({ summary: 'Get doctor by email' })
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Get doctor by email (admin only)' })
   @ApiParam({ name: 'email', description: 'Doctor email' })
   @ApiResponse({ status: 200, description: 'Doctor retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Doctor not found' })
   async findByEmail(@Param('email') email: string) {
-    this.logger.log(`Getting doctor by email: ${email}`);
+    this.logger.log('Getting doctor by email');
     const doctor = await this.doctorsService.findByEmail(email);
     if (!doctor) {
       throw new NotFoundException('Doctor not found');
@@ -201,12 +207,15 @@ export class DoctorsController {
   }
 
   @Get('phone/:phone')
-  @ApiOperation({ summary: 'Get doctor by phone' })
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Get doctor by phone (admin only)' })
   @ApiParam({ name: 'phone', description: 'Doctor phone number' })
   @ApiResponse({ status: 200, description: 'Doctor retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Doctor not found' })
   async findByPhone(@Param('phone') phone: string) {
-    this.logger.log(`Getting doctor by phone: ${phone}`);
+    this.logger.log('Getting doctor by phone');
     const doctor = await this.doctorsService.findByPhone(phone);
     if (!doctor) {
       throw new NotFoundException('Doctor not found');

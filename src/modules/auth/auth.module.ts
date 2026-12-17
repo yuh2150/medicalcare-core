@@ -1,43 +1,24 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
-import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
-import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ConfigService } from '@nestjs/config';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { User, UserSchema } from '../users/schemas/user.schema';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { JwtUtilService } from '../../utils/jwt.service';
 import { AuthRateLimitGuard } from './guards/auth-rate-limit.guard';
+import { AiRateLimitGuard } from './guards/ai-rate-limit.guard';
 import {
   AUTH_RATE_LIMIT_REDIS,
   AuthRateLimitService,
 } from './services/auth-rate-limit.service';
 import Redis from 'ioredis';
-import { SignOptions } from 'jsonwebtoken';
 
 @Module({
   imports: [
     MongooseModule.forFeature([{ name: User.name, schema: UserSchema }]),
     PassportModule.register({ defaultStrategy: 'jwt' }),
-    JwtModule.registerAsync({
-      imports: [ConfigModule],
-      useFactory: (configService: ConfigService) => {
-        const secret = configService.get<string>('JWT_ACCESS_SECRET');
-        if (!secret || secret === 'default_secret') {
-          throw new Error(
-            'JWT_ACCESS_SECRET must be set in environment variables',
-          );
-        }
-        const expiresIn =
-          configService.get<string>('JWT_ACCESS_EXPIRES_IN') || '3600s';
-        return {
-          secret,
-          signOptions: { expiresIn: expiresIn as SignOptions['expiresIn'] },
-        };
-      },
-      inject: [ConfigService],
-    }),
   ],
   controllers: [AuthController],
   providers: [
@@ -45,6 +26,7 @@ import { SignOptions } from 'jsonwebtoken';
     JwtStrategy,
     JwtUtilService,
     AuthRateLimitGuard,
+    AiRateLimitGuard,
     AuthRateLimitService,
     {
       provide: AUTH_RATE_LIMIT_REDIS,
@@ -76,11 +58,11 @@ import { SignOptions } from 'jsonwebtoken';
   ],
   exports: [
     AuthRateLimitGuard,
+    AiRateLimitGuard,
     AuthRateLimitService,
     AuthService,
     JwtUtilService,
     PassportModule,
-    JwtModule,
     AUTH_RATE_LIMIT_REDIS,
   ],
 })

@@ -8,6 +8,9 @@ const crypto = require('node:crypto');
   if (process.env.STAGING_ISOLATED !== 'true' ||
       process.env.MONGO_URI !== 'mongodb://mongo:27017/medicalcare_staging?replicaSet=stagingrs0')
     throw new Error('Refusing fixture writes outside isolated staging');
+  const fixturePassword = process.env.STAGING_FIXTURE_PASSWORD;
+  if (!fixturePassword || fixturePassword.length < 12)
+    throw new Error('STAGING_FIXTURE_PASSWORD must be set and at least 12 characters');
   await mongoose.connect(process.env.MONGO_URI);
   const schema = (file, name) => require('/app/dist/modules/' + file)[name + 'Schema'];
   const User = mongoose.model('User', schema('users/schemas/user.schema', 'User'));

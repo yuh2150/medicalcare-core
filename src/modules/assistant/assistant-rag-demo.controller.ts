@@ -10,6 +10,8 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { IsIn, IsString } from 'class-validator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { AiRateLimitGuard } from '../auth/guards/ai-rate-limit.guard';
+import { resolveServiceTimeoutMs } from '../../common/utils/upstream-url';
 
 const questions = [
   'What time does the fictional demo help desk open?',
@@ -35,7 +37,9 @@ export class AssistantRagDemoController {
   @Get('status') status() {
     return { enabled: this.enabled(), mode: 'synthetic_only' };
   }
-  @Post('chat') async chat(@Body() body: RagDemoQuestion) {
+  @Post('chat')
+  @UseGuards(AiRateLimitGuard)
+  async chat(@Body() body: RagDemoQuestion) {
     if (!this.enabled())
       throw new ServiceUnavailableException('Staging FAQ demo disabled');
     const origin = this.config.get<string>('RAG_DEMO_ORIGIN');
@@ -49,10 +53,15 @@ export class AssistantRagDemoController {
       throw new ServiceUnavailableException('Staging FAQ demo not configured');
     // No browser credential, actor data or arbitrary prompt is sent to the RAG/LLM service.
     try {
+      const timeoutMs = resolveServiceTimeoutMs(
+        this.config,
+        'RAG_DEMO_TIMEOUT_MS',
+        70000,
+      );
       const response = await fetch(origin, {
         method: 'POST',
         redirect: 'error',
-        signal: AbortSignal.timeout(70000),
+        signal: AbortSignal.timeout(timeoutMs),
         headers: {
           Authorization: `Bearer ${key}`,
           'Content-Type': 'application/json',

@@ -26,6 +26,7 @@ import { AssistantController } from './assistant.controller';
 import { AssistantService } from './assistant.service';
 import { AssistantRepository } from './assistant.repository';
 import { AssistantEvidenceService } from './assistant-evidence.service';
+import { AssistantKnowledgeController } from './assistant-knowledge.controller';
 
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { AssistantEvidenceService } from './assistant-evidence.service';
     AssistantAgentController,
     AssistantRagDemoController,
     SkinResearchController,
+    AssistantKnowledgeController,
   ],
   providers: [AssistantService, AssistantRepository, AssistantEvidenceService],
 })

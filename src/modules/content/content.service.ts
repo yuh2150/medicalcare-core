@@ -181,12 +181,18 @@ export class ContentService {
       throw new BadRequestException(
         'Image MIME type does not match its contents',
       );
+    const safeOriginalName = Array.from(
+      file.originalname.replace(/\\/g, '/').split('/').pop()!,
+    )
+      .filter((ch) => ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) !== 127)
+      .join('')
+      .slice(0, 255);
     const id = new Types.ObjectId(),
       url = `/api/v1/images/${id.toString()}/file`;
     return this.media.create({
       _id: id,
       filename: `${id.toString()}.${type.extension}`,
-      originalName: file.originalname,
+      originalName: safeOriginalName || `${id.toString()}.${type.extension}`,
       mimeType: type.mime,
       size: file.buffer.length,
       data: file.buffer,

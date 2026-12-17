@@ -14,7 +14,6 @@ export class AppService {
       timestamp: new Date().toISOString(),
       version: '1.0.0',
       uptime: this.getUptime(),
-      environment: process.env.NODE_ENV || 'development',
     };
   }
 

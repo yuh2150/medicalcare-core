@@ -121,7 +121,12 @@ export class AssistantService {
           actor,
           Object.assign(new CollectionQueryDto(), { limit: 100 }),
         )
-      : { data: [] };
+      : actor.role === UserRole.DOCTOR
+        ? await this.appointments.findByDoctorEmailForActor(
+            actor,
+            Object.assign(new CollectionQueryDto(), { limit: 100 }),
+          )
+        : { data: [] };
     return {
       doctors: doctors.data,
       specialties: specialties.data,

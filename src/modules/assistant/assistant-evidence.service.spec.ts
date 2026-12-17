@@ -81,4 +81,33 @@ describe('Medical AI boundary', () => {
       ),
     ).rejects.toBeInstanceOf(BadGatewayException);
   });
+  it('routes chat through Unified LangGraph /v1/agents/unified and allows medical-ai Docker DNS', async () => {
+    const config = new ConfigService({
+      MEDICAL_AI_URL: 'http://medical-ai:8000',
+      MEDICAL_AI_JWT_SECRET: 'test-only-strong-secret-at-least-32-characters',
+      MEDICAL_AI_JWT_ISSUER: 'core-test',
+      MEDICAL_AI_JWT_AUDIENCE: 'ai-test',
+      NODE_ENV: 'development',
+    });
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          conversation_id: 'conv-unified-1234',
+          lane: 'consultation_support',
+          specialists_used: ['rag'],
+          answer: 'Unified answer',
+          citations: [],
+        }),
+        { status: 200 },
+      ),
+    );
+    const result = await new AssistantEvidenceService(config).chat(
+      'What is melanoma?',
+      actor,
+      'conv-unified-1234',
+    );
+    expect(result.lane).toBe('consultation_support');
+    const [url] = fetchMock.mock.calls[0];
+    expect(url).toBe('http://medical-ai:8000/v1/agents/unified');
+  });
 });

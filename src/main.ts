@@ -26,8 +26,8 @@ async function bootstrap(): Promise<void> {
     configureApp(app);
     app.enableShutdownHooks();
 
-    // Get port from environment with fallback
-    const port = parseInt(process.env.PORT || '3000', 10);
+    // Get port from environment with fallback (aligned with Dockerfile and docker-compose.yml)
+    const port = parseInt(process.env.PORT || '4000', 10);
 
     // Validate port
     if (isNaN(port) || port < 1 || port > 65535) {
