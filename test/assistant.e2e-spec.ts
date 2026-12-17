@@ -8,6 +8,7 @@ import request from 'supertest';
 import { configureApp } from '../src/app.setup';
 import { User, UserDocument } from '../src/modules/users/schemas/user.schema';
 import { JwtUtilService } from '../src/utils/jwt.service';
+import { AiRateLimitGuard } from '../src/modules/auth/guards/ai-rate-limit.guard';
 import { UserRole } from '../src/enums/user-role.enum';
 import { UserStatus } from '../src/enums/user-status.enum';
 import { DoctorStatus } from '../src/enums/doctor-status.enum';
@@ -70,7 +71,10 @@ describe('Assistant persisted workflows', () => {
     const { AppModule } = await import('../src/app.module');
     const module = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideGuard(AiRateLimitGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
     app = module.createNestApplication<NestExpressApplication>();
     configureApp(app, { enableSwagger: false });
     await app.init();

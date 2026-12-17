@@ -6,19 +6,53 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
-import { ClientSession } from 'mongoose';
+import { InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Model } from 'mongoose';
 import { PlansRepository } from './repositories/plans.repository';
 import { CreatePlanDto, UpdatePlanDto } from './dto';
 import { PlanDocument } from './schemas/plan.schema';
+import { Doctor } from '../doctors/schemas/doctor.schema';
 
 @Injectable()
 export class PlansService {
   private readonly logger = new Logger(PlansService.name);
 
-  constructor(private readonly plansRepository: PlansRepository) {}
+  constructor(
+    private readonly plansRepository: PlansRepository,
+    @Optional()
+    @InjectModel(Doctor.name)
+    private readonly doctorModel?: Model<Doctor>,
+  ) {}
 
   findPage(query: CollectionQueryDto) {
+    return this.plansRepository.findPage(query);
+  }
+
+  async findByDoctorEmail(email: string, query: CollectionQueryDto) {
+    const doctor =
+      this.doctorModel && email
+        ? await this.doctorModel
+            .findOne({ email: email.trim().toLowerCase() })
+            .select('_id')
+            .lean()
+            .exec()
+        : null;
+    if (!doctor?._id) {
+      return {
+        data: [],
+        pagination: {
+          page: query.page ?? 1,
+          limit: query.limit ?? 10,
+          total: 0,
+          totalPages: 0,
+          hasNext: false,
+          hasPrev: false,
+        },
+      };
+    }
+    query.doctorId = doctor._id.toString();
     return this.plansRepository.findPage(query);
   }
 

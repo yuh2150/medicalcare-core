@@ -10,9 +10,11 @@ import {
   NotFoundException,
   Inject,
   forwardRef,
+  Optional,
 } from '@nestjs/common';
-import { InjectConnection } from '@nestjs/mongoose';
-import { Connection, Types } from 'mongoose';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { Connection, Model, Types } from 'mongoose';
+import { Doctor } from '../doctors/schemas/doctor.schema';
 import { AppointmentsRepository } from './repositories/appointments.repository';
 import {
   CreateAppointmentDto,
@@ -37,6 +39,9 @@ export class AppointmentsService {
     @Inject(forwardRef(() => PlansService))
     private readonly plansService: PlansService,
     @InjectConnection() private readonly connection: Connection,
+    @Optional()
+    @InjectModel(Doctor.name)
+    private readonly doctorModel?: Model<Doctor>,
   ) {}
 
   private getReferenceId(value: unknown): string | undefined {
@@ -520,10 +525,59 @@ export class AppointmentsService {
     return result;
   }
 
-  confirmAppointment(
+  async findDoctorIdByEmail(email: string): Promise<string | null> {
+    if (!this.doctorModel || !email) return null;
+    const doctor = await this.doctorModel
+      .findOne({ email: email.trim().toLowerCase() })
+      .select('_id')
+      .lean()
+      .exec();
+    return doctor?._id ? doctor._id.toString() : null;
+  }
+
+  async findByDoctorEmailForActor(
+    actor: AuthenticatedUser,
+    query: CollectionQueryDto,
+  ) {
+    const doctorId = await this.findDoctorIdByEmail(actor.email);
+    if (!doctorId) {
+      return {
+        data: [],
+        pagination: {
+          page: query.page ?? 1,
+          limit: query.limit ?? 10,
+          total: 0,
+          totalPages: 0,
+          hasNext: false,
+          hasPrev: false,
+        },
+      };
+    }
+    query.doctorId = doctorId;
+    return this.findPage(query);
+  }
+
+  async confirmAppointment(
     id: string,
     dto: ConfirmAppointmentDto,
+    actor?: AuthenticatedUser,
   ): Promise<AppointmentDocument> {
+    if (actor && actor.role === UserRole.DOCTOR) {
+      const doctorId = await this.findDoctorIdByEmail(actor.email);
+      const existing = await this.appointmentsRepository.findById(id);
+      if (!existing) throw new NotFoundException('Appointment not found');
+      const apptDoctorId =
+        existing.doctorId &&
+        typeof existing.doctorId === 'object' &&
+        '_id' in existing.doctorId
+          ? String((existing.doctorId as { _id: unknown })._id)
+          : String(existing.doctorId);
+      if (!doctorId || apptDoctorId !== doctorId) {
+        throw new ForbiddenException(
+          'Doctors can only confirm their own appointments',
+        );
+      }
+    }
     return this.update(id, dto);
   }
 

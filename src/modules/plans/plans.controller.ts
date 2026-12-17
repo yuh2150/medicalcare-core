@@ -67,6 +67,19 @@ export class PlansController {
     return this.plansService.findPage(query);
   }
 
+  @Get('doctor/me')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.DOCTOR)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Get plans for the authenticated doctor' })
+  @ApiPageResponse()
+  async findMyPlans(
+    @GetUser() user: AuthenticatedUser,
+    @Query() query: CollectionQueryDto,
+  ) {
+    return this.plansService.findByDoctorEmail(user.email, query);
+  }
+
   @Get(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)

@@ -3,10 +3,10 @@ import {
   BadRequestException,
   HttpException,
   Injectable,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { medicalAiToken } from '../../common/utils/medical-ai-token';
+import { resolveTrustedOrigin } from '../../common/utils/upstream-url';
 
 export interface StoredDocument {
   storage_key: string;
@@ -30,10 +30,12 @@ export class DocumentsGateway {
     body?: FormData,
   ): Promise<Response> {
     const origin = this.config.get<string>('MEDICAL_AI_URL');
-    if (!origin)
-      throw new ServiceUnavailableException(
-        'Document storage and ingestion integration is not configured',
-      );
+    const url = resolveTrustedOrigin(this.config, origin, {
+      allowLocalHosts: ['localhost', '127.0.0.1', 'medical-ai'],
+      unavailableMessage: origin
+        ? 'Medical AI requires a trusted HTTPS origin'
+        : 'Document storage and ingestion integration is not configured',
+    });
     const token = medicalAiToken(
       this.config,
       actor,
@@ -41,21 +43,9 @@ export class DocumentsGateway {
       'internal:write rag:manage',
       'Document storage and ingestion integration is not configured',
     );
-    const url = new URL(origin);
-    if (
-      url.username ||
-      url.password ||
-      url.search ||
-      url.hash ||
-      (url.protocol !== 'https:' &&
-        !['localhost', '127.0.0.1'].includes(url.hostname))
-    )
-      throw new ServiceUnavailableException(
-        'Medical AI requires a trusted HTTPS origin',
-      );
     try {
       const response = await fetch(
-        origin.replace(/\/$/, '') + `/v1/rag/admin/documents/${id}${action}`,
+        url.origin + `/v1/rag/admin/documents/${id}${action}`,
         {
           method,
           body,

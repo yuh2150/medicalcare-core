@@ -44,4 +44,18 @@ describe('Medical AI credentials', () => {
       medicalAiToken(config, 'actor', ['admin'], 'ml:infer', 'unconfigured'),
     ).toThrow(ServiceUnavailableException);
   });
+  it('fails closed when MEDICAL_AI_JWT_SECRET is too short or a placeholder', () => {
+    for (const bad of [
+      'short-secret',
+      'replace_with_a_unique_32_character_minimum_secret',
+    ]) {
+      const config = new ConfigService({
+        ...credentials,
+        MEDICAL_AI_JWT_SECRET: bad,
+      });
+      expect(() =>
+        medicalAiToken(config, 'actor', ['admin'], 'ml:infer', 'unconfigured'),
+      ).toThrow(ServiceUnavailableException);
+    }
+  });
 });

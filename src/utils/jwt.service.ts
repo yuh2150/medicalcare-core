@@ -17,7 +17,18 @@ const FORBIDDEN_SECRETS = [
   'default_refresh_secret',
   'secret',
   'jwt_secret',
+  'replace_with_a_unique_32_character_minimum_secret',
+  'replace_with_a_different_unique_32_character_minimum_secret',
 ];
+
+function isWeakSecret(secret: string): boolean {
+  const lower = secret.toLowerCase();
+  return (
+    FORBIDDEN_SECRETS.includes(lower) ||
+    lower.startsWith('replace_with_') ||
+    lower.startsWith('change_me')
+  );
+}
 
 export interface JwtPayload {
   sub: string;
@@ -195,7 +206,7 @@ export class JwtUtilService {
       throw new Error('JWT_ACCESS_SECRET must be set in environment variables');
     }
 
-    if (FORBIDDEN_SECRETS.includes(secret.toLowerCase())) {
+    if (isWeakSecret(secret)) {
       throw new Error('JWT_ACCESS_SECRET must not use default or weak values');
     }
 
@@ -221,7 +232,7 @@ export class JwtUtilService {
       );
     }
 
-    if (FORBIDDEN_SECRETS.includes(secret.toLowerCase())) {
+    if (isWeakSecret(secret)) {
       throw new Error('JWT_REFRESH_SECRET must not use default or weak values');
     }
 

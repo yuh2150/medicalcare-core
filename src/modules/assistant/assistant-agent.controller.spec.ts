@@ -8,7 +8,7 @@ describe('Agent orchestration gateway', () => {
     await expect(
       new AssistantAgentController(new ConfigService({})).chat(
         'Bearer verified',
-        {},
+        { message: 'hello' },
       ),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
@@ -62,8 +62,8 @@ describe('Agent orchestration gateway', () => {
         NODE_ENV: 'production',
       }),
     );
-    await expect(controller.chat('Bearer verified', {})).rejects.toBeInstanceOf(
-      ServiceUnavailableException,
-    );
+    await expect(
+      controller.chat('Bearer verified', { message: 'hello' }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });

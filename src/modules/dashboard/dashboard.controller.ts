@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Logger,
@@ -63,6 +64,9 @@ export class DashboardController {
   async getActivities(
     @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
   ): Promise<DashboardActivityResponseDto[]> {
+    if (limit < 1 || limit > 100) {
+      throw new BadRequestException('limit must be between 1 and 100');
+    }
     this.logger.log(`Requesting dashboard activities (limit=${limit})`);
     return this.dashboardService.getActivities(limit);
   }

@@ -32,6 +32,35 @@ function hasControlCharacters(value: string) {
     (char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127,
   );
 }
+function hasValidDocumentMagic(buffer: Buffer, expectedMime: string): boolean {
+  if (expectedMime === 'application/pdf') {
+    return (
+      buffer.length >= 5 && buffer.subarray(0, 5).toString('ascii') === '%PDF-'
+    );
+  }
+  if (
+    expectedMime ===
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  ) {
+    return (
+      buffer.length >= 4 &&
+      buffer[0] === 0x50 &&
+      buffer[1] === 0x4b &&
+      buffer[2] === 0x03 &&
+      buffer[3] === 0x04
+    );
+  }
+  if (expectedMime === 'text/plain') {
+    if (buffer.includes(0x00)) return false;
+    try {
+      new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
 function multipartFilename(value: string) {
   // Multipart filenames are decoded as Latin-1 by Multer/Busboy. Recover UTF-8
   // when valid, while preserving actual Latin-1 filenames from older clients.
@@ -130,6 +159,10 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     )
       throw new BadRequestException(
         'Only PDF, DOCX and UTF-8 TXT documents are supported',
+      );
+    if (!hasValidDocumentMagic(file.buffer, expected))
+      throw new BadRequestException(
+        'Document contents do not match declared file type',
       );
     const checksum = createHash('sha256').update(file.buffer).digest('hex');
     const filter = { ...this.scope(), checksum };

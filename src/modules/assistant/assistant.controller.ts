@@ -18,6 +18,7 @@ import {
   SpecialtyRoutingDto,
 } from './assistant.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { AiRateLimitGuard } from '../auth/guards/ai-rate-limit.guard';
 import { GetUser } from '../../common/decorators/get-user.decorator';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { ObjectIdValidationPipe } from '../../common/pipes/object-id-validation.pipe';
@@ -37,7 +38,9 @@ export class AssistantController {
   @Get('health-record') health(@GetUser() actor: AuthenticatedUser) {
     return this.service.health(actor);
   }
-  @Post('run') run(
+  @Post('run')
+  @UseGuards(AiRateLimitGuard)
+  run(
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Body() dto: AssistantRunDto,
     @GetUser() actor: AuthenticatedUser,
