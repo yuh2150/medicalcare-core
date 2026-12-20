@@ -12,14 +12,18 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
+  Equals,
   IsBoolean,
   IsIn,
+  IsObject,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { AiRateLimitGuard } from '../auth/guards/ai-rate-limit.guard';
@@ -30,6 +34,17 @@ import {
   resolveServiceTimeoutMs,
   resolveTrustedOrigin,
 } from '../../common/utils/upstream-url';
+
+export class AgentActionDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  tool!: string;
+
+  @IsOptional()
+  @IsObject()
+  arguments?: Record<string, unknown>;
+}
 
 export class AgentChatDto {
   @IsString()
@@ -43,9 +58,9 @@ export class AgentChatDto {
   conversation_id?: string;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(32)
-  language?: string;
+  @ValidateNested()
+  @Type(() => AgentActionDto)
+  action?: AgentActionDto;
 }
 
 export class AgentConfirmDto {
@@ -55,23 +70,18 @@ export class AgentConfirmDto {
   confirmation_id!: string;
 
   @IsBoolean()
-  confirmed!: boolean;
-
-  @IsOptional()
-  @IsString()
-  @Matches(/^[A-Za-z0-9_-]{1,128}$/)
-  conversation_id?: string;
+  @Equals(true)
+  confirmed!: true;
 }
 
 export class AgentReviewDecisionDto {
   @IsString()
-  @IsIn(['approved', 'rejected', 'needs_revision'])
-  decision!: string;
+  @IsIn(['approved', 'rejected'])
+  decision!: 'approved' | 'rejected';
 
-  @IsOptional()
   @IsString()
-  @MaxLength(2000)
-  notes?: string;
+  @MaxLength(1000)
+  note!: string;
 }
 
 export class AgentResourceIdDto {
@@ -146,7 +156,15 @@ export class AssistantAgentController {
   @Post('chat')
   @UseGuards(AiRateLimitGuard)
   chat(@Headers('authorization') auth: string, @Body() body: AgentChatDto) {
-    return this.forward('POST', '/chat', auth, body);
+    const payload: Record<string, unknown> = { message: body.message };
+    if (body.conversation_id) payload.conversation_id = body.conversation_id;
+    if (body.action) {
+      payload.action = {
+        tool: body.action.tool,
+        ...(body.action.arguments ? { arguments: body.action.arguments } : {}),
+      };
+    }
+    return this.forward('POST', '/chat', auth, payload);
   }
 
   @Post('confirm')
@@ -155,7 +173,10 @@ export class AssistantAgentController {
     @Headers('authorization') auth: string,
     @Body() body: AgentConfirmDto,
   ) {
-    return this.forward('POST', '/confirm', auth, body);
+    return this.forward('POST', '/confirm', auth, {
+      confirmation_id: body.confirmation_id,
+      confirmed: true,
+    });
   }
 
   @Get('conversations/:id')
@@ -201,7 +222,7 @@ export class AssistantAgentController {
       'POST',
       '/reviews/' + encodeURIComponent(params.id) + '/decision',
       auth,
-      body,
+      { decision: body.decision, note: body.note },
     );
   }
 }
